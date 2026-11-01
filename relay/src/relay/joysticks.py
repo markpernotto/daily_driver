@@ -30,6 +30,15 @@ def _guid_bytes(guid: sdl2.SDL_JoystickGUID) -> bytes:
 def open_all(include: list[tuple[int, int]] | None = None) -> list[Joystick]:
     """Open every joystick SDL sees, or only those whose (vendor, product) is in `include`."""
     sticks: list[Joystick] = []
+    # macOS fills the device list from IOKit callbacks; give it a few pumps.
+    for _ in range(20):
+        sdl2.SDL_PumpEvents()
+        sdl2.SDL_JoystickUpdate()
+        if sdl2.SDL_NumJoysticks() > 0:
+            break
+        import time
+
+        time.sleep(0.05)
     for i in range(sdl2.SDL_NumJoysticks()):
         h = sdl2.SDL_JoystickOpen(i)
         if not h:
