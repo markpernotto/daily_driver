@@ -167,9 +167,8 @@ def run(out_dir: Path, steering_range_deg: int = 900) -> int:
     print(f"\nSaved {out}")
     print("\nSUMMARY")
     for k, v in profile["axes"].items():
-        print(
-            f"  {k:16s} {v['device']} axis {v['index']}  rest {v['rest']:+.2f}  [{v['min']:+.2f}, {v['max']:+.2f}]"
-        )
+        rng = f"[{v['min']:+.2f}, {v['max']:+.2f}]"
+        print(f"  {k:16s} {v['device']} axis {v['index']}  rest {v['rest']:+.2f}  {rng}")
     for k, v in profile["buttons"].items():
         what = f"button {v['index']}" if "index" in v else f"hat {v['hat']}={v['value']}"
         print(f"  {k:16s} {v['device']} {what}")
