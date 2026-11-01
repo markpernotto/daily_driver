@@ -99,6 +99,8 @@ controls:
   keep_restrictions: true
 
 sources:
+  # Overpass and USGS reject anonymous or library-default user agents.
+  user_agent: "bend-drive-pipeline/0.1 (https://github.com/markpernotto; Facet Build, LLC)"
   overpass_url: https://overpass-api.de/api/interpreter
   tnm_products_url: https://tnmaccess.nationalmap.gov/api/v1/products
   # Preferred first; falls back to the next dataset if the first has no coverage.

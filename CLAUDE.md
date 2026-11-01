@@ -42,11 +42,12 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
 - VehicleBody3D applies positive engine_force along the body's +Z. Our car's nose is -Z, so
   CarController negates engine force and wheel rpm. Don't "fix" the sign back.
 - Headless tests: `tests/relay_smoke.gd`, `tests/input_profile_test.gd` (both need
-  `relay --fake` running), `tests/drive_test.gd` (standalone). Run with
+  `relay --fake` running), `tests/drive_test.gd` (standalone), `tests/bend_test.gd` (needs generated tiles). Run with
   `Godot --headless --path game -s tests/<name>.gd`.
 - Android toolchain: SDK at /opt/homebrew/share/android-commandlinetools, JDK at
   /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home (set in editor settings),
-  Gradle template in game/android/build, vendors plugin 5.1.0 in game/addons.
+  Gradle template in game/android/build (keep game/android/.gdignore), vendors plugin 5.1.0
+  in game/addons. Export: `Godot --headless --path game --export-debug Quest export/x.apk`.
 - Coordinate system: WGS84 → UTM 10N (EPSG:32610). Godot: UTM east → +X, UTM north → −Z,
   elevation → +Y. Origin and base elevation in `pipeline/config.yaml`.
 - Small commits per working step. Each phase ends with a note in `CHANGELOG.md`.

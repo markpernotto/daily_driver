@@ -32,4 +32,5 @@ USGS 3D Elevation Program (public domain). No Google Maps data is used.
 
 ## Status
 
-Phase 0 (hardware smoke test) in progress. See `CHANGELOG.md`.
+Phases 0 through 2 are built and pass headless tests; none has been driven with the real wheel
+yet. See `CHANGELOG.md`.

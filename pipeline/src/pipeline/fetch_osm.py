@@ -71,7 +71,8 @@ def fetch_overpass(cfg: Config, force: bool = False) -> dict:
     if cache.exists() and not force:
         return json.loads(cache.read_text())
     url = cfg.raw["sources"]["overpass_url"]
-    resp = requests.post(url, data={"data": query}, timeout=300)
+    headers = {"User-Agent": cfg.raw["sources"]["user_agent"]}
+    resp = requests.post(url, data={"data": query}, headers=headers, timeout=300)
     resp.raise_for_status()
     cache.write_text(resp.text)
     return resp.json()
@@ -85,7 +86,13 @@ def parse_overpass(payload: dict, drivable: list[str], overrides: dict | None = 
     for el in payload.get("elements", []):
         t = el.get("type")
         if t == "node":
-            nodes[el["id"]] = Node(el["id"], el["lat"], el["lon"], el.get("tags", {}))
+            # Overpass emits a tagged node once from `out body` and again, tagless, from the
+            # `>; out skel` recursion. Keep the union of tags.
+            existing = nodes.get(el["id"])
+            tags = dict(el.get("tags", {}))
+            if existing is not None:
+                tags = {**existing.tags, **tags}
+            nodes[el["id"]] = Node(el["id"], el["lat"], el["lon"], tags)
         elif t == "way":
             tags = dict(el.get("tags", {}))
             tags.update(overrides.get(str(el["id"]), {}))

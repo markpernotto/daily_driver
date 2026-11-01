@@ -18,16 +18,19 @@ def list_products(cfg: Config, dataset: str) -> list[dict]:
         "max": 200,
         "outputFormat": "JSON",
     }
-    resp = requests.get(cfg.raw["sources"]["tnm_products_url"], params=params, timeout=120)
+    headers = {"User-Agent": cfg.raw["sources"]["user_agent"]}
+    resp = requests.get(
+        cfg.raw["sources"]["tnm_products_url"], params=params, headers=headers, timeout=120
+    )
     resp.raise_for_status()
     return resp.json().get("items", [])
 
 
-def download(url: str, dest: Path) -> Path:
+def download(url: str, dest: Path, user_agent: str = "bend-drive-pipeline/0.1") -> Path:
     if dest.exists():
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with requests.get(url, stream=True, timeout=600) as r:
+    with requests.get(url, stream=True, timeout=600, headers={"User-Agent": user_agent}) as r:
         r.raise_for_status()
         tmp = dest.with_suffix(".part")
         with tmp.open("wb") as f:
@@ -50,7 +53,10 @@ def fetch_and_mosaic(cfg: Config) -> Path:
         items = list_products(cfg, dataset)
         if not items:
             continue
-        files = [download(it["downloadURL"], raw / Path(it["downloadURL"]).name) for it in items]
+        ua = cfg.raw["sources"]["user_agent"]
+        files = [
+            download(it["downloadURL"], raw / Path(it["downloadURL"]).name, ua) for it in items
+        ]
         srcs = [rasterio.open(f) for f in files]
         try:
             mosaic, transform = merge(srcs)

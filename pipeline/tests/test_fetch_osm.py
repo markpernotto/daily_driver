@@ -45,6 +45,14 @@ def test_parse_filters_and_keeps_controls():
     assert (r.kind, r.from_way, r.via_node, r.to_way) == ("no_left_turn", 10, 3, 12)
 
 
+def test_skeleton_copy_keeps_tags():
+    payload = {
+        "elements": SAMPLE["elements"] + [{"type": "node", "id": 2, "lat": 44.001, "lon": -121.3}]
+    }
+    data = parse_overpass(payload, ["residential", "primary"])
+    assert data.nodes[2].tags["highway"] == "stop"
+
+
 def test_overrides_apply():
     data = parse_overpass(SAMPLE, ["residential", "primary"], {"10": {"maxspeed": "20 mph"}})
     assert data.ways[0].tags["maxspeed"] == "20 mph"

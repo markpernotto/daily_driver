@@ -171,12 +171,17 @@ def write_tiles(
     return out_dir / "tiles.json"
 
 
-def _spawn_points(graph: dict, max_points: int = 200) -> list[dict]:
-    """Mid-segment points with heading, biased to named non-service roads."""
+def _spawn_points(graph: dict, max_points: int = 2000) -> list[dict]:
+    """One mid-segment spawn per named non-service street, longest segment first."""
     out = []
-    for e in graph["edges"]:
+    seen: set[str] = set()
+    edges = sorted(graph["edges"], key=lambda e: -len(e["points"]))
+    for e in edges:
         if e["highway"] == "service" or not e["name"] or len(e["points"]) < 2:
             continue
+        if e["name"] in seen:
+            continue
+        seen.add(e["name"])
         i = len(e["points"]) // 2 - 1
         a, b = np.array(e["points"][i]), np.array(e["points"][i + 1])
         d = b - a

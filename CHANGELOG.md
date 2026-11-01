@@ -28,6 +28,21 @@
   CarController on VehicleBody3D, chase/cockpit cameras, HUD, flat marker plane. Headless
   drive test passes (accelerate, brake, steer left, reverse). Not yet driven with the real wheel.
 
+## Phase 2 — Flat Bend roads (in progress, started 2026-11-01)
+
+- `uv run pipeline build --flat` against live Overpass: 11,300 drivable ways, 75,234 nodes,
+  140 roundabout segments, 165 turn restrictions, 432 stop signs, 79 signal nodes, 2,718
+  crossings, 997 tiles (38 MB of glb), one spawn per named street (2,000). Bugs fixed on the
+  way: Overpass rejects library User-Agents (406), and tagged nodes were being overwritten by
+  their tagless skeleton copies.
+- TileWorld streams tiles around the car with trimesh collision; drive_bend spawns on NW Wall
+  St and reset snaps to the nearest road. Headless bend_test passes.
+- Export: Quest APK builds headlessly with the Meta vendor plugin (export/benddrive-quest.apk,
+  not yet installed on a headset); macOS app exports ad-hoc signed. `game/android/.gdignore`
+  is required or Godot double-registers the plugin from the Gradle build output.
+- Not yet: driven by a human with the real wheel; roundabout visual check; junction discs
+  reviewed at complex intersections.
+
 Still to do for Phase 0 (needs the rig and the headset): record real T248/TH8A axis and button
 indices, Quest export with the OpenXR Vendors plugin, latency check, direct USB-C retest.
 
