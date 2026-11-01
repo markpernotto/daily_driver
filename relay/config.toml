@@ -1,0 +1,14 @@
+# Input relay settings. Ports must match game/scripts/input/relay_client.gd exports.
+[network]
+beacon_port = 47800      # broadcast target on the LAN
+relay_port = 47801       # we listen here for HELLO / FFB
+peer_port = 47802        # where peers receive STATE / INFO
+rate_hz = 250
+beacon_hz = 1.0
+peer_timeout_s = 3.0
+# Fallback when broadcast discovery fails, e.g. ["192.168.1.50"]. Never expire.
+manual_peers = []
+
+[devices]
+# Empty = relay every SDL joystick. Otherwise list vendor:product hex pairs to include.
+include = []

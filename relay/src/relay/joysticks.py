@@ -1,0 +1,82 @@
+"""SDL2 joystick access. Raw values only; calibration belongs in the game."""
+
+from __future__ import annotations
+
+import ctypes
+from dataclasses import dataclass
+
+import sdl2
+
+from relay.protocol import DeviceInfo, DeviceState
+
+
+@dataclass
+class Joystick:
+    index: int
+    handle: object  # SDL_Joystick*
+    info: DeviceInfo
+
+
+def init() -> None:
+    sdl2.SDL_SetHint(sdl2.SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, b"1")
+    if sdl2.SDL_Init(sdl2.SDL_INIT_JOYSTICK | sdl2.SDL_INIT_HAPTIC) != 0:
+        raise RuntimeError(sdl2.SDL_GetError().decode())
+
+
+def _guid_bytes(guid: sdl2.SDL_JoystickGUID) -> bytes:
+    return bytes(guid.data)
+
+
+def open_all(include: list[tuple[int, int]] | None = None) -> list[Joystick]:
+    """Open every joystick SDL sees, or only those whose (vendor, product) is in `include`."""
+    sticks: list[Joystick] = []
+    for i in range(sdl2.SDL_NumJoysticks()):
+        h = sdl2.SDL_JoystickOpen(i)
+        if not h:
+            continue
+        vendor = sdl2.SDL_JoystickGetVendor(h)
+        product = sdl2.SDL_JoystickGetProduct(h)
+        if include and (vendor, product) not in include:
+            sdl2.SDL_JoystickClose(h)
+            continue
+        name_ptr = sdl2.SDL_JoystickName(h)
+        name = (
+            ctypes.cast(name_ptr, ctypes.c_char_p).value.decode(errors="replace")
+            if name_ptr
+            else ""
+        )
+        info = DeviceInfo(
+            index=len(sticks),
+            vendor=vendor,
+            product=product,
+            guid=_guid_bytes(sdl2.SDL_JoystickGetGUID(h)),
+            n_axes=sdl2.SDL_JoystickNumAxes(h),
+            n_buttons=sdl2.SDL_JoystickNumButtons(h),
+            n_hats=sdl2.SDL_JoystickNumHats(h),
+            name=name,
+        )
+        sticks.append(Joystick(len(sticks), h, info))
+    return sticks
+
+
+def read_state(j: Joystick) -> DeviceState:
+    h = j.handle
+    axes = [sdl2.SDL_JoystickGetAxis(h, a) / 32767.0 for a in range(j.info.n_axes)]
+    buttons = [bool(sdl2.SDL_JoystickGetButton(h, b)) for b in range(j.info.n_buttons)]
+    hats = [int(sdl2.SDL_JoystickGetHat(h, k)) for k in range(j.info.n_hats)]
+    return DeviceState(j.index, [max(-1.0, min(1.0, a)) for a in axes], buttons, hats)
+
+
+def pump() -> None:
+    sdl2.SDL_JoystickUpdate()
+
+
+def describe(sticks: list[Joystick]) -> str:
+    lines = []
+    for j in sticks:
+        i = j.info
+        lines.append(
+            f"[{i.index}] {i.name}  vid:pid {i.vendor:04x}:{i.product:04x}  "
+            f"axes {i.n_axes} buttons {i.n_buttons} hats {i.n_hats}"
+        )
+    return "\n".join(lines) or "(no joysticks found)"
