@@ -1,0 +1,39 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/drive_bend.gd" id="1_world"]
+[ext_resource type="Script" path="res://scripts/world/tile_world.gd" id="2_tiles"]
+[ext_resource type="PackedScene" path="res://scenes/car.tscn" id="3_car"]
+[ext_resource type="Script" path="res://scripts/vehicle/chase_camera.gd" id="4_chase"]
+[ext_resource type="Script" path="res://scripts/vehicle/car_hud.gd" id="5_hud"]
+
+[sub_resource type="Environment" id="Environment_sky"]
+background_mode = 1
+background_color = Color(0.55, 0.7, 0.9, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.8, 0.8, 0.85, 1)
+ambient_light_energy = 0.6
+
+[node name="DriveBend" type="Node3D"]
+script = ExtResource("1_world")
+
+[node name="TileWorld" type="Node3D" parent="."]
+script = ExtResource("2_tiles")
+target_path = NodePath("../Car")
+
+[node name="Car" parent="." instance=ExtResource("3_car")]
+
+[node name="ChaseCamera" type="Camera3D" parent="."]
+far = 4000.0
+script = ExtResource("4_chase")
+target_path = NodePath("../Car")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 20, 0)
+shadow_enabled = false
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_sky")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("5_hud")
+car_path = NodePath("../Car")

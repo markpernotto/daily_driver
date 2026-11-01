@@ -10,7 +10,7 @@ func _ready() -> void:
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(box)
 	var title := Label.new()
-	title.text = "BEND DRIVE\n\n  D  Drive (flat test plane)\n  C  Calibrate wheel, pedals, shifter\n  I  Input debug\n  Esc  Quit\n"
+	title.text = "BEND DRIVE\n\n  D  Drive (flat test plane)\n  B  Drive Bend (needs generated tiles)\n  C  Calibrate wheel, pedals, shifter\n  I  Input debug\n  Esc  Quit\n"
 	box.add_child(title)
 	_status = Label.new()
 	box.add_child(_status)
@@ -30,6 +30,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	match (event as InputEventKey).keycode:
 		KEY_D:
 			get_tree().change_scene_to_file("res://scenes/drive_flat.tscn")
+		KEY_B:
+			get_tree().change_scene_to_file("res://scenes/drive_bend.tscn")
 		KEY_C:
 			get_tree().change_scene_to_file("res://scenes/calibration.tscn")
 		KEY_I:
