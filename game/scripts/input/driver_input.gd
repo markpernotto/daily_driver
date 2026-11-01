@@ -11,6 +11,8 @@ signal profile_changed(profile: InputProfile)
 
 @export var keyboard_steer_rate: float = 2.5  # full lock per second
 @export var keyboard_return_rate: float = 4.0
+## When true nothing is read; steering/throttle/brake/clutch/gear are set by code (tests, replays).
+@export var scripted: bool = false
 
 var profile: InputProfile = InputProfile.new()
 var sources: Array[InputSource] = []
@@ -68,6 +70,10 @@ func source_for(key: String) -> InputSource:
 
 func _physics_process(delta: float) -> void:
 	_just_pressed.clear()
+	if scripted:
+		wheel_connected = true
+		using_keyboard = false
+		return
 	var any_bound := false
 	var live := true
 	for key in profile.bound_device_keys():

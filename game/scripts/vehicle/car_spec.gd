@@ -1,0 +1,76 @@
+class_name CarSpec
+extends Resource
+## Every tunable number for one car. Instances live in res://resources/car_*.tres.
+## Units: kg, m, N, N·m, RPM, degrees here (converted to radians in code).
+
+@export_group("Body")
+@export var mass_kg: float = 1400.0
+@export var center_of_mass: Vector3 = Vector3(0.0, 0.05, 0.0)
+
+@export_group("Steering")
+@export var max_steer_deg: float = 32.0
+@export var steering_ratio: float = 15.0
+
+@export_group("Engine")
+## (rpm, torque N·m) points, sorted by rpm. Linear interpolation between.
+@export var torque_curve: PackedVector2Array = PackedVector2Array([
+	Vector2(0, 60), Vector2(800, 110), Vector2(1500, 160), Vector2(3000, 200),
+	Vector2(4500, 210), Vector2(5500, 190), Vector2(6500, 150), Vector2(7000, 0)])
+@export var idle_rpm: float = 800.0
+@export var redline_rpm: float = 6500.0
+@export var stall_rpm: float = 400.0
+@export var engine_inertia: float = 0.25  # kg·m², crank + flywheel
+@export var engine_friction_nm_per_krpm: float = 12.0  # drag torque per 1000 rpm
+@export var engine_brake_nm: float = 35.0
+
+@export_group("Drivetrain")
+@export var gear_ratios: PackedFloat32Array = PackedFloat32Array([3.6, 2.1, 1.4, 1.0, 0.82, 0.68])
+@export var reverse_ratio: float = 3.5
+@export var final_drive: float = 3.7
+@export var drivetrain_efficiency: float = 0.9
+@export var wheel_radius_m: float = 0.32
+@export var clutch_engage_threshold: float = 0.3  # pedal fraction below which clutch is locked
+@export var clutch_slip_band: float = 0.4         # pedal fraction over which it slips
+
+@export_group("Automatic")
+@export var shift_up_rpm: float = 5200.0
+@export var shift_down_rpm: float = 1800.0
+@export var shift_time_s: float = 0.35
+
+@export_group("Brakes")
+@export var brake_force: float = 60.0        # VehicleBody3D brake units at full pedal
+@export var brake_curve_power: float = 1.3   # >1 softens the first part of the travel
+@export var handbrake_force: float = 40.0
+
+@export_group("Wheels")
+@export var wheel_friction_slip: float = 2.2
+@export var suspension_stiffness: float = 45.0
+@export var suspension_travel: float = 0.18
+@export var suspension_rest_length: float = 0.15
+@export var damping_compression: float = 0.9
+@export var damping_relaxation: float = 1.6
+@export var roll_influence: float = 0.12
+
+
+func torque_at(rpm: float) -> float:
+	if torque_curve.is_empty():
+		return 0.0
+	if rpm <= torque_curve[0].x:
+		return torque_curve[0].y
+	for i in range(1, torque_curve.size()):
+		if rpm <= torque_curve[i].x:
+			var a := torque_curve[i - 1]
+			var b := torque_curve[i]
+			return lerpf(a.y, b.y, (rpm - a.x) / maxf(b.x - a.x, 1.0))
+	return torque_curve[-1].y
+
+
+## Ratio for a gear index: -1 reverse (negative), 0 neutral (0), 1..n forward.
+func ratio_for(gear: int) -> float:
+	if gear == 0:
+		return 0.0
+	if gear < 0:
+		return -reverse_ratio
+	if gear > gear_ratios.size():
+		return 0.0
+	return gear_ratios[gear - 1]
