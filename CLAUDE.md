@@ -50,6 +50,7 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
 - Rules enforcement is a goal; the sim is a teaching tool first (roundabouts, driver ed).
 - The relay stays dumb and forwards all raw inputs; the game binds only the ~4 axes, ~12 buttons
   and 1 hat it needs (table in `docs/spec.md`, "Input inventory").
+- Force feedback is nice-to-have: the T248's own firmware centering spring is enough for v1.
 - Future co-pilot runs on the Mac, not the Quest, fed by the rules event stream. Keep events
   structured JSON so that stays possible.
 - This is a Facet Build, LLC project (Mark's company). Sibling repos in `~/Code` use CLAUDE.md

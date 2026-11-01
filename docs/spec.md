@@ -243,7 +243,10 @@ defensive driving. Design implications to honor now, cheaply:
 - [x] Hardware: Thrustmaster T248 (Xbox/PC) + TH8A. macOS reads both as generic HID. Quest
       direct USB is partial. Mac relay is the confirmed path. Force feedback on macOS unknown.
 - [x] Mac is Apple silicon (aarch64). Wired Ethernet near the rig: unknown.
-- [ ] Force feedback: must-have or nice-to-have?
+- [x] Force feedback: nice-to-have (decided 2026-11-01). The T248's firmware applies a fixed
+      centering spring on its own, with no driver, which covers v1. Game-driven effects would add
+      speed-scaled centering and road feel; test SDL haptics on macOS in Phase 0, no hardware
+      changes if it fails.
 - [ ] Map extent beyond city limits (Sunriver, Tumalo, Mt. Bachelor)?
 - [ ] Private or open source? Affects ODbL share-alike on distributed derived data.
 - [x] Facet Build, LLC is Mark's company; projects ship under it (facet.build, Facet Puzzles).
