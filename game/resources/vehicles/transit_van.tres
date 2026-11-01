@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="CarSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/car_spec.gd" id="1_spec"]
+
+[resource]
+script = ExtResource("1_spec")
+display_name = "Transit van"
+vehicle_class = "van"
+mass_kg = 2800.0
+center_of_mass = Vector3(0.0, 0.45, 0.1)
+length_m = 5.9
+width_m = 2.05
+wheelbase_m = 3.3
+track_m = 1.75
+ground_clearance_m = 0.3
+body_top_m = 1.3
+roof_m = 2.5
+cabin_center_z_m = 0.4
+cabin_length_m = 5.0
+body_color = Color(0.92, 0.92, 0.9, 1)
+eye_height_m = 1.8
+eye_forward_m = -1.3
+eye_lateral_m = -0.45
+max_steer_deg = 38.0
+steering_ratio = 18.0
+torque_curve = PackedVector2Array(0, 120, 800, 260, 1400, 390, 1800, 415, 2600, 400, 3400, 320, 4200, 200, 4600, 0)
+idle_rpm = 700.0
+redline_rpm = 4300.0
+engine_inertia = 0.5
+engine_brake_nm = 60.0
+gear_ratios = PackedFloat32Array(4.0, 2.3, 1.5, 1.0, 0.78, 0.65)
+reverse_ratio = 3.7
+final_drive = 4.1
+shift_up_rpm = 3200.0
+shift_down_rpm = 1300.0
+wheel_radius_m = 0.37
+brake_force = 120.0
+wheel_friction_slip = 1.6
+suspension_stiffness = 40.0
+suspension_travel = 0.2
+suspension_rest_length = 0.2
+damping_compression = 1.1
+damping_relaxation = 2.0
+roll_influence = 0.35

@@ -11,6 +11,16 @@ import yaml
 MPH_TO_MPS = 0.44704
 
 
+def _deep_merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
+    out = dict(base)
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
 @dataclass(frozen=True)
 class BBox:
     south: float
@@ -28,10 +38,26 @@ class Config:
     root: Path = field(default_factory=Path.cwd)
 
     @classmethod
-    def load(cls, path: str | Path = "config.yaml") -> Config:
+    def load(cls, path: str | Path = "config.yaml", city: str = "bend") -> Config:
+        """Shared config deep-merged with cities/<city>.yaml (city values win)."""
         path = Path(path)
         with path.open() as f:
-            return cls(raw=yaml.safe_load(f), root=path.parent.resolve())
+            raw = yaml.safe_load(f)
+        city_path = path.parent / "cities" / f"{city}.yaml"
+        if not city_path.exists():
+            known = sorted(p.stem for p in (path.parent / "cities").glob("*.yaml"))
+            raise FileNotFoundError(f"no city config {city_path}; known cities: {known}")
+        with city_path.open() as f:
+            raw = _deep_merge(raw, yaml.safe_load(f))
+        return cls(raw=raw, root=path.parent.resolve())
+
+    @property
+    def city_id(self) -> str:
+        return str(self.raw["city"]["id"])
+
+    @property
+    def city(self) -> dict[str, Any]:
+        return self.raw["city"]
 
     @property
     def epsg(self) -> int:
@@ -69,7 +95,7 @@ class Config:
         return list(self.raw["controls"]["node_tags"])
 
     def path(self, key: str) -> Path:
-        return (self.root / self.raw["paths"][key]).resolve()
+        return (self.root / self.raw["paths"][key].format(city=self.city_id)).resolve()
 
     def default_maxspeed_mps(self, highway_class: str) -> float | None:
         mph = self.roads["default_maxspeed_mph"].get(highway_class)

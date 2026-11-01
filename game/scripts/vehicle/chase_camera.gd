@@ -13,6 +13,11 @@ var _target: Node3D
 func _ready() -> void:
 	_target = get_node_or_null(target_path)
 	top_level = true
+	# Scale the follow distance to the vehicle so a semi is not viewed from inside its trailer.
+	if _target is CarController and (_target as CarController).spec != null:
+		var s: CarSpec = (_target as CarController).spec
+		distance = s.length_m * 1.5
+		height = s.roof_m + 1.0
 
 
 func _physics_process(delta: float) -> void:

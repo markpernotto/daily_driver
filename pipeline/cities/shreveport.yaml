@@ -1,0 +1,39 @@
+# Shreveport, Louisiana. Merged over ../config.yaml.
+city:
+  id: shreveport
+  name: Shreveport, Louisiana
+  default_spawn_street: Texas Street
+
+crs:
+  epsg: 32615            # UTM zone 15N
+
+origin:
+  lat: 32.5127           # downtown, Texas St at Market St
+  lon: -93.7503
+  base_elevation_m: null
+
+# Shreveport city limits plus a small margin, WGS84 degrees. The Red River is the east edge
+# of downtown; Bossier City is deliberately excluded for now.
+bbox:
+  south: 32.38
+  west: -93.92
+  north: 32.60
+  east: -93.66
+
+roads:
+  # Louisiana defaults (RS 32:61-62: 75 interstate, 65 divided, 55 other) and Shreveport's
+  # 25 mph residential ordinance, in mph, when OSM has no maxspeed. Check against signs.
+  default_maxspeed_mph:
+    motorway: 70
+    trunk: 55
+    primary: 40
+    secondary: 35
+    tertiary: 30
+    residential: 25
+    unclassified: 25
+    service: 15
+    motorway_link: 45
+    trunk_link: 40
+    primary_link: 35
+    secondary_link: 30
+    tertiary_link: 25

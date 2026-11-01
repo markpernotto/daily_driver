@@ -4,7 +4,23 @@
 
 [resource]
 script = ExtResource("1_spec")
+display_name = "Sedan"
+vehicle_class = "car"
 mass_kg = 1400.0
+center_of_mass = Vector3(0.0, 0.05, 0.0)
+length_m = 4.5
+width_m = 1.85
+wheelbase_m = 2.7
+track_m = 1.6
+ground_clearance_m = 0.25
+body_top_m = 0.85
+roof_m = 1.4
+cabin_center_z_m = 0.2
+cabin_length_m = 2.2
+body_color = Color(0.2, 0.45, 0.8, 1)
+eye_height_m = 1.15
+eye_forward_m = -0.1
+eye_lateral_m = -0.37
 max_steer_deg = 32.0
 steering_ratio = 15.0
 idle_rpm = 800.0
@@ -13,3 +29,4 @@ gear_ratios = PackedFloat32Array(3.6, 2.1, 1.4, 1.0, 0.82, 0.68)
 reverse_ratio = 3.5
 final_drive = 3.7
 wheel_radius_m = 0.32
+brake_force = 60.0

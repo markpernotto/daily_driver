@@ -1,22 +1,26 @@
 [gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/vehicle/car_controller.gd" id="1_car"]
-[ext_resource type="Resource" path="res://resources/car_sedan.tres" id="2_spec"]
+[ext_resource type="Resource" path="res://resources/vehicles/sedan.tres" id="2_spec"]
 [ext_resource type="PackedScene" path="res://scenes/driver_input.tscn" id="3_di"]
 
 [sub_resource type="BoxShape3D" id="BoxShape_body"]
+resource_local_to_scene = true
 size = Vector3(1.85, 1.0, 4.5)
 
 [sub_resource type="BoxMesh" id="BoxMesh_body"]
+resource_local_to_scene = true
 size = Vector3(1.85, 0.6, 4.5)
 
 [sub_resource type="BoxMesh" id="BoxMesh_cabin"]
+resource_local_to_scene = true
 size = Vector3(1.6, 0.55, 2.2)
 
 [sub_resource type="StandardMaterial3D" id="Material_body"]
 albedo_color = Color(0.2, 0.45, 0.8, 1)
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_wheel"]
+resource_local_to_scene = true
 top_radius = 0.32
 bottom_radius = 0.32
 height = 0.22

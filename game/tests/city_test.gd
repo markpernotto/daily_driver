@@ -1,7 +1,8 @@
 extends SceneTree
-## Headless: spawn on Wall St in the generated Bend tiles, drive, stay on the road surface,
+## Headless: spawn on the default street of a generated city, drive, stay on the road surface,
 ## and snap back to the nearest road on reset.
-##   godot --headless --path game -s tests/bend_test.gd   (after `uv run pipeline build`)
+##   godot --headless --path game -s tests/city_test.gd -- --city bend --vehicle sedan
+## (after `uv run pipeline --city <id> build`). Defaults: bend, sedan.
 
 var _fails := 0
 
@@ -12,16 +13,27 @@ func _check(cond: bool, msg: String) -> void:
 		printerr("FAIL: " + msg)
 
 
+func _arg(flag: String, default: String) -> String:
+	var args := OS.get_cmdline_user_args()
+	var i := args.find(flag)
+	return args[i + 1] if i >= 0 and i + 1 < args.size() else default
+
+
 func _initialize() -> void:
-	var world: Node3D = (load("res://scenes/drive_bend.tscn") as PackedScene).instantiate()
+	Session.city = _arg("--city", "bend")
+	Session.set_vehicle("res://resources/vehicles/%s.tres" % _arg("--vehicle", "sedan"))
+	var world: Node3D = (load("res://scenes/drive_city.tscn") as PackedScene).instantiate()
 	root.add_child(world)
 	await process_frame
 	var tw: TileWorld = world.get_node("TileWorld")
 	var car: CarController = world.get_node("Car")
-	_check(tw.has_map(), "tiles.json loaded")
-	var idx := tw.find_spawn("Wall")
+	_check(tw.has_map(), "tiles.json loaded for %s" % Session.city)
+	print("city: %s, vehicle: %s" % [tw.city_name(), car.spec.display_name])
+	var want: String = tw.meta.get("city", {}).get("default_spawn_street", "")
+	var idx := tw.default_spawn()
 	print("spawn %d: %s" % [idx, tw.spawns()[idx] if not tw.spawns().is_empty() else "none"])
-	_check((tw.spawns()[idx]["name"] as String).containsn("Wall"), "spawn on Wall St")
+	_check((tw.spawns()[idx]["name"] as String).containsn(want), "spawn on the default street")
+	_check(car.get_node("CockpitEye/CockpitCamera").current, "first-person camera is the default")
 	for i in 90:
 		await physics_frame  # tiles stream in, car unfreezes after 0.5 s
 	var start := car.global_position

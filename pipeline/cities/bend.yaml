@@ -1,0 +1,39 @@
+# Bend, Oregon. Merged over ../config.yaml.
+city:
+  id: bend
+  name: Bend, Oregon
+  # Street name the drive scene spawns on when nothing else is chosen (substring match).
+  default_spawn_street: Wall Street
+
+crs:
+  epsg: 32610            # UTM zone 10N
+
+origin:
+  lat: 44.058            # downtown Bend, near Wall St and Oregon Ave
+  lon: -121.315
+  # base_elevation_m: null means "sample the DEM at the origin"; set a number to pin it.
+  base_elevation_m: null
+
+# Bend city limits plus a small margin, WGS84 degrees.
+bbox:
+  south: 43.99
+  west: -121.40
+  north: 44.13
+  east: -121.22
+
+roads:
+  # Oregon statutory limits (ORS 811.105 and 811.111) in mph when OSM has no maxspeed.
+  default_maxspeed_mph:
+    motorway: 65
+    trunk: 55
+    primary: 35
+    secondary: 30
+    tertiary: 25
+    residential: 25
+    unclassified: 25
+    service: 15
+    motorway_link: 45
+    trunk_link: 35
+    primary_link: 30
+    secondary_link: 25
+    tertiary_link: 25

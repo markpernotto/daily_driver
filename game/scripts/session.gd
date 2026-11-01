@@ -1,0 +1,98 @@
+class_name Session
+extends RefCounted
+## Static session state: what the player picked in the menu (vehicle, city) so drive scenes
+## and the car read it without scene-to-scene plumbing. Static rather than an autoload so the
+## headless `-s` test scripts (which get no autoloads) see the same state. Lists come from
+## disk: vehicles are the .tres files in res://resources/vehicles, cities are the folders
+## under res://world/tiles that hold a tiles.json.
+
+const VEHICLES_DIR := "res://resources/vehicles"
+const TILES_DIR := "res://world/tiles"
+
+static var vehicle: CarSpec = null
+static var vehicle_path: String = ""
+static var city: String = ""
+
+static var vehicle_paths: PackedStringArray = []
+static var city_ids: PackedStringArray = []
+static var _scanned := false
+
+
+## Scan disk once and pick defaults (sedan, first city) when nothing is chosen yet.
+static func ensure() -> void:
+	if _scanned:
+		return
+	_scanned = true
+	vehicle_paths = _list_vehicles()
+	city_ids = _list_cities()
+	if vehicle_paths.size() > 0 and vehicle == null:
+		set_vehicle(vehicle_paths[0])
+	if city_ids.size() > 0 and city == "":
+		city = city_ids[0]
+
+
+static func set_vehicle(path: String) -> void:
+	var res := load(path)
+	if res is CarSpec:
+		vehicle = res
+		vehicle_path = path
+
+
+static func cycle_vehicle(step: int = 1) -> void:
+	ensure()
+	if vehicle_paths.is_empty():
+		return
+	var i := maxi(vehicle_paths.find(vehicle_path), 0)
+	set_vehicle(vehicle_paths[posmod(i + step, vehicle_paths.size())])
+
+
+static func cycle_city(step: int = 1) -> void:
+	ensure()
+	if city_ids.is_empty():
+		return
+	var i := maxi(city_ids.find(city), 0)
+	city = city_ids[posmod(i + step, city_ids.size())]
+
+
+static func tiles_dir() -> String:
+	return TILES_DIR + "/" + city
+
+
+static func city_name() -> String:
+	var path := tiles_dir() + "/tiles.json"
+	if city == "" or not FileAccess.file_exists(path):
+		return "(no city tiles, run the pipeline)"
+	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return str(meta.get("city", {}).get("name", city))
+
+
+static func _list_vehicles() -> PackedStringArray:
+	var out: PackedStringArray = []
+	var dir := DirAccess.open(VEHICLES_DIR)
+	if dir == null:
+		return out
+	for f in dir.get_files():
+		# Exported builds list .tres as .tres.remap; strip it.
+		var name := f.trim_suffix(".remap")
+		if name.ends_with(".tres"):
+			out.append(VEHICLES_DIR + "/" + name)
+	out.sort()
+	# Sedan first: it is the teaching default.
+	var sedan := VEHICLES_DIR + "/sedan.tres"
+	var i := out.find(sedan)
+	if i > 0:
+		out.remove_at(i)
+		out.insert(0, sedan)
+	return out
+
+
+static func _list_cities() -> PackedStringArray:
+	var out: PackedStringArray = []
+	var dir := DirAccess.open(TILES_DIR)
+	if dir == null:
+		return out
+	for d in dir.get_directories():
+		if FileAccess.file_exists("%s/%s/tiles.json" % [TILES_DIR, d]):
+			out.append(d)
+	out.sort()
+	return out

@@ -1,0 +1,43 @@
+[gd_resource type="Resource" script_class="CarSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/car_spec.gd" id="1_spec"]
+
+[resource]
+script = ExtResource("1_spec")
+display_name = "SUV"
+vehicle_class = "suv"
+mass_kg = 2200.0
+center_of_mass = Vector3(0.0, 0.3, 0.0)
+length_m = 4.9
+width_m = 1.95
+wheelbase_m = 2.9
+track_m = 1.65
+ground_clearance_m = 0.33
+body_top_m = 1.1
+roof_m = 1.8
+cabin_center_z_m = 0.3
+cabin_length_m = 3.0
+body_color = Color(0.45, 0.45, 0.42, 1)
+eye_height_m = 1.5
+eye_forward_m = -0.2
+eye_lateral_m = -0.4
+max_steer_deg = 34.0
+steering_ratio = 17.0
+torque_curve = PackedVector2Array(0, 90, 800, 200, 1500, 300, 2500, 360, 4000, 370, 5000, 330, 5800, 250, 6300, 0)
+idle_rpm = 700.0
+redline_rpm = 5800.0
+engine_inertia = 0.35
+gear_ratios = PackedFloat32Array(4.7, 3.1, 2.1, 1.7, 1.3, 1.0, 0.85, 0.67)
+reverse_ratio = 3.9
+final_drive = 3.5
+shift_up_rpm = 4600.0
+shift_down_rpm = 1600.0
+wheel_radius_m = 0.38
+brake_force = 95.0
+wheel_friction_slip = 1.7
+suspension_stiffness = 38.0
+suspension_travel = 0.22
+suspension_rest_length = 0.2
+damping_compression = 1.0
+damping_relaxation = 1.8
+roll_influence = 0.3

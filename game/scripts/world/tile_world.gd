@@ -1,10 +1,10 @@
 class_name TileWorld
 extends Node3D
-## Streams generated map tiles (world/tiles/tile_<x>_<z>.glb + tiles.json) around a target.
-## Collision is built at load with create_trimesh_collision(); far tiles are freed.
+## Streams generated map tiles (world/tiles/<city>/tile_<x>_<z>.glb + tiles.json) around a
+## target. Collision is built at load with create_trimesh_collision(); far tiles are freed.
 
-const TILES_DIR := "res://world/tiles"
-
+## City folder under res://world/tiles. Empty means "whatever Session.city says".
+@export var city: String = ""
 @export var target_path: NodePath
 @export var load_radius_tiles: int = 2
 @export var unload_radius_tiles: int = 3
@@ -20,9 +20,12 @@ var _pending: Array[String] = []
 
 func _ready() -> void:
 	_target = get_node_or_null(target_path)
-	var path := TILES_DIR + "/tiles.json"
+	if city == "":
+		Session.ensure()
+		city = Session.city
+	var path := tiles_dir() + "/tiles.json"
 	if not FileAccess.file_exists(path):
-		push_warning("TileWorld: %s missing. Run `uv run pipeline build` in pipeline/." % path)
+		push_warning("TileWorld: %s missing. Run `uv run pipeline --city %s build` in pipeline/." % [path, city])
 		return
 	meta = JSON.parse_string(FileAccess.get_file_as_string(path))
 	tile_size = float(meta.get("tile_size_m", 500.0))
@@ -31,8 +34,21 @@ func _ready() -> void:
 	print("TileWorld: %d tiles available, %s" % [_available.size(), meta.get("attribution", "")])
 
 
+func tiles_dir() -> String:
+	return "res://world/tiles/" + city
+
+
 func has_map() -> bool:
 	return not meta.is_empty()
+
+
+func city_name() -> String:
+	return str(meta.get("city", {}).get("name", city))
+
+
+## Index of the city's configured default spawn street (from tiles.json), else 0.
+func default_spawn() -> int:
+	return find_spawn(str(meta.get("city", {}).get("default_spawn_street", "")))
 
 
 func spawns() -> Array:
@@ -49,13 +65,20 @@ func spawn_transform(index: int = 0) -> Transform3D:
 		Vector3(p[0], p[1], p[2]) + Vector3.UP * 0.6)
 
 
+## Exact (case-insensitive) street name first, then substring match, else 0.
 func find_spawn(name_contains: String) -> int:
+	if name_contains == "":
+		return 0
+	var first_partial := -1
 	var i := 0
 	for sp: Dictionary in spawns():
-		if (sp["name"] as String).containsn(name_contains):
+		var n: String = sp["name"]
+		if n.nocasecmp_to(name_contains) == 0:
 			return i
+		if first_partial < 0 and n.containsn(name_contains):
+			first_partial = i
 		i += 1
-	return 0
+	return maxi(first_partial, 0)
 
 
 func _process(_delta: float) -> void:
@@ -84,7 +107,7 @@ func _process(_delta: float) -> void:
 
 
 func _load_tile(key: String) -> void:
-	var path := "%s/tile_%s.glb" % [TILES_DIR, key]
+	var path := "%s/tile_%s.glb" % [tiles_dir(), key]
 	var scene: PackedScene = load(path)
 	if scene == null:
 		push_warning("TileWorld: cannot load %s" % path)

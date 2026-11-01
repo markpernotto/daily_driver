@@ -22,8 +22,8 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	var i := _car.input
 	var d := _car.drivetrain
-	_label.text = "%3.0f mph   gear %s   %4.0f rpm%s\nsteer %+.2f  thr %.2f  brk %.2f  clu %.2f   %s\nV camera  R reset  Esc menu" % [
-		_car.speed_mph(), _car.gear_label(), d.rpm, "  STALLED" if d.stalled else "",
+	_label.text = "%s   %3.0f mph   gear %s   %4.0f rpm%s\nsteer %+.2f  thr %.2f  brk %.2f  clu %.2f   %s\nV camera  R reset  Esc menu" % [
+		_car.spec.display_name, _car.speed_mph(), _car.gear_label(), d.rpm, "  STALLED" if d.stalled else "",
 		i.steering, i.throttle, i.brake, i.clutch,
 		"keyboard" if i.using_keyboard else ("wheel" if i.wheel_connected else "no input")]
 	_notice.text = "" if (i.wheel_connected or i.using_keyboard) else "WHEEL DISCONNECTED"

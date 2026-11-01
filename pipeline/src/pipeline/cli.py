@@ -1,4 +1,4 @@
-"""`uv run pipeline <command>`: build, fetch-osm, fetch-dem, clean."""
+"""`uv run pipeline [--city <id>] <command>`: build, fetch-osm, fetch-dem, clean."""
 
 from __future__ import annotations
 
@@ -57,6 +57,7 @@ def cmd_clean(cfg: Config) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="pipeline")
     ap.add_argument("--config", default="config.yaml")
+    ap.add_argument("--city", default="bend", help="city id, one of cities/*.yaml")
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build", help="fetch data and write tiles")
     b.add_argument("--flat", action="store_true", help="skip DEM; roads on a flat plane (Phase 2)")
@@ -64,7 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("fetch-dem", help="fetch and mosaic DEM only")
     sub.add_parser("clean", help="remove build outputs (keeps raw cache)")
     args = ap.parse_args(argv)
-    cfg = Config.load(Path(args.config))
+    cfg = Config.load(Path(args.config), args.city)
+    print(f"city: {cfg.city['name']} ({cfg.city_id})")
     if args.cmd == "build":
         return cmd_build(cfg, args.flat)
     if args.cmd == "fetch-osm":

@@ -7,7 +7,10 @@ extends Node3D
 
 
 func _ready() -> void:
-	_chase.current = true
+	_cockpit.current = true
+	# Place the vehicle at its own rest height: a 16 t truck spawned with its wheels already
+	# compressed gets launched by the suspension.
+	_car.reset_to(Transform3D.IDENTITY)
 	_car.reset_requested.connect(func() -> void: _car.reset_to(Transform3D.IDENTITY))
 
 

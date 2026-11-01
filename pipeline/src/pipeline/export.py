@@ -154,6 +154,11 @@ def write_tiles(
     spawns = _spawn_points(graph)
     meta = {
         "attribution": "© OpenStreetMap contributors (ODbL). Elevation: USGS 3DEP.",
+        "city": {
+            "id": cfg.city_id,
+            "name": cfg.city["name"],
+            "default_spawn_street": cfg.city.get("default_spawn_street", ""),
+        },
         "origin": {
             "lat": cfg.origin_latlon[0],
             "lon": cfg.origin_latlon[1],

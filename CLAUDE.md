@@ -20,11 +20,19 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
 - Rules thresholds (stop tolerance, speed grace, yield speed) are config, logged per infraction.
 
 ## Layout
-- `pipeline/` Python 3.12 (uv). OSM + DEM → tiled `.glb` + `tiles.json` into `game/world/tiles/`.
+- `pipeline/` Python 3.12 (uv). OSM + DEM → tiled `.glb` + `tiles.json` into
+  `game/world/tiles/<city>/`. Shared tunables in `config.yaml`; per-city CRS, origin, bbox,
+  state speed defaults and spawn street in `cities/<id>.yaml` (bend, shreveport).
+  `uv run pipeline --city <id> build [--flat]`.
 - `relay/` Python 3.12 (uv) + PySDL2. Reads wheel/pedals/shifter HID on the Mac, streams raw
   state over UDP at ≥250 Hz to the Quest. Dumb by design: no calibration here.
 - `game/` Godot 4.7.2 project (`/Applications/Godot.app/Contents/MacOS/Godot`). Scenes:
-  main (boot) → menu → drive_flat / calibration / input_debug; xr_smoke on the Quest. (`scripts/{input,vehicle,world,xr,rules}/`). Mobile renderer. Physics at 90 Hz. Two export targets:
+  main (boot) → menu → drive_city / drive_flat / calibration / input_debug; xr_smoke on the
+  Quest. (`scripts/{input,vehicle,world,xr,rules}/`). `Session` (static class, not an
+  autoload: `-s` tests get no autoloads) holds the chosen vehicle and city. Vehicles are
+  CarSpec resources in `resources/vehicles/` (sedan, suv, transit_van, semi_tractor,
+  dump_truck); one car scene is shaped from the spec at load. First person is the default
+  view. Mobile renderer. Physics at 90 Hz. Two export targets:
   Quest (Android, OpenXR, Meta vendor plugin) and macOS (flat-screen, reads wheel directly).
 - `docs/` spec, protocol, setup notes.
 
@@ -41,9 +49,16 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   Mark in a terminal; Claude works against `uv run relay --fake` and the headless tests.
 - VehicleBody3D applies positive engine_force along the body's +Z. Our car's nose is -Z, so
   CarController negates engine force and wheel rpm. Don't "fix" the sign back.
+- VehicleWheel3D caches its attachment point on ENTER_TREE: after moving a wheel, re-enter it
+  (remove_child/add_child). Suspension force is multiplied by chassis mass, so stiffness is
+  per kg and sag is g/(4k); the wheel ray scales by (rest+r)/(rest+2r), so rest height comes
+  from `CarSpec.hub_height_m()`, not rest+radius. Spawn with `reset_to`, never with wheels
+  already compressed (a 16 t truck launches).
 - Headless tests: `tests/relay_smoke.gd`, `tests/input_profile_test.gd` (both need
-  `relay --fake` running), `tests/drive_test.gd` (standalone), `tests/bend_test.gd` (needs generated tiles). Run with
-  `Godot --headless --path game -s tests/<name>.gd`.
+  `relay --fake` running), `tests/drive_test.gd` and `tests/vehicles_test.gd` (standalone),
+  `tests/city_test.gd -- --city <id> --vehicle <spec>` (needs that city's tiles). Run with
+  `Godot --headless --path game -s tests/<name>.gd`. The sandbox has no `timeout`; run Godot
+  in the background with a sleep-then-kill if a test might hang.
 - Android toolchain: SDK at /opt/homebrew/share/android-commandlinetools, JDK at
   /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home (set in editor settings),
   Gradle template in game/android/build (keep game/android/.gdignore), vendors plugin 5.1.0
@@ -60,6 +75,11 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   without a packet.
 
 ## Decisions already made (don't relitigate without asking Mark)
+- First person is the default view; vehicle classes (sedan, SUV, transit van, semi tractor,
+  dump truck) are CarSpec data, each with its own eye height, mass, gearing and handling.
+- Cities are data: one `pipeline/cities/<id>.yaml` each. Bend and Shreveport exist; the game
+  and rules code never name a city.
+- AI traffic is Phase 7, driven on the road graph with the same rules module as the player.
 - Rules enforcement is a goal; the sim is a teaching tool first (roundabouts, driver ed).
 - The relay stays dumb and forwards all raw inputs; the game binds only the ~4 axes, ~12 buttons
   and 1 hat it needs (table in `docs/spec.md`, "Input inventory").

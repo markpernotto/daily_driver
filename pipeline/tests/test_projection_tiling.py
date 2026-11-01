@@ -54,3 +54,15 @@ def test_split_faces_by_tile_reindexes():
     v, f = tiles[TileKey(1, 0)]
     assert len(v) == 3 and f.tolist() == [[0, 1, 2]]
     assert np.allclose(v[0], [610, 0, 10])
+
+
+def test_city_configs_merge():
+    bend = Config.load("config.yaml", "bend")
+    shv = Config.load("config.yaml", "shreveport")
+    assert bend.epsg == 32610 and shv.epsg == 32615
+    assert bend.city_id == "bend" and shv.city_id == "shreveport"
+    # Shared values come from the base file, per-city values override it.
+    assert bend.tile_size_m == shv.tile_size_m
+    assert bend.default_maxspeed_mps("primary") != shv.default_maxspeed_mps("primary")
+    assert bend.path("out_dir").name == "bend" and shv.path("out_dir").name == "shreveport"
+    assert shv.bbox.west < shv.origin_latlon[1] < shv.bbox.east

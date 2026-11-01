@@ -1,11 +1,38 @@
 class_name CarSpec
 extends Resource
-## Every tunable number for one car. Instances live in res://resources/car_*.tres.
+## Every tunable number for one vehicle. Instances live in res://resources/vehicles/*.tres.
 ## Units: kg, m, N, N·m, RPM, degrees here (converted to radians in code).
+## Heights are measured from the ground with the vehicle at rest; CarController converts them
+## to body-local offsets (the body origin sits at wheel-hub height).
+
+@export_group("Identity")
+@export var display_name: String = "Sedan"
+## Short class tag for lessons and logs: car, suv, van, truck.
+@export var vehicle_class: String = "car"
 
 @export_group("Body")
 @export var mass_kg: float = 1400.0
+## Relative to the body origin (hub height). Raise it for tall vehicles.
 @export var center_of_mass: Vector3 = Vector3(0.0, 0.05, 0.0)
+@export var length_m: float = 4.5
+@export var width_m: float = 1.85
+@export var wheelbase_m: float = 2.7
+@export var track_m: float = 1.6
+## Lower body box (hood/bed/frame): from ground_clearance_m up to body_top_m.
+@export var ground_clearance_m: float = 0.25
+@export var body_top_m: float = 0.85
+## Cabin box sits on the body from body_top_m up to roof_m, centered at cabin_center_z_m
+## (negative = toward the nose) and cabin_length_m long.
+@export var roof_m: float = 1.4
+@export var cabin_center_z_m: float = 0.2
+@export var cabin_length_m: float = 2.2
+@export var body_color: Color = Color(0.2, 0.45, 0.8)
+
+@export_group("Driver eye")
+## Where the first-person camera (and later the XR origin) sits. Left-hand drive: negative x.
+@export var eye_height_m: float = 1.15
+@export var eye_forward_m: float = -0.1
+@export var eye_lateral_m: float = -0.37
 
 @export_group("Steering")
 @export var max_steer_deg: float = 32.0
@@ -50,6 +77,36 @@ extends Resource
 @export var damping_compression: float = 0.9
 @export var damping_relaxation: float = 1.6
 @export var roll_influence: float = 0.12
+## Per-wheel suspension force cap as a multiple of the static corner load (mass·g/4).
+@export var suspension_force_margin: float = 3.0
+
+
+## Suspension length once settled under the vehicle's own weight. Godot multiplies the
+## spring force by chassis mass, so the sag is g / (4 · stiffness) whatever the mass.
+func settled_suspension_length_m() -> float:
+	var g: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+	return suspension_rest_length - g / (4.0 * maxf(suspension_stiffness, 1.0))
+
+
+## Height of the body origin (wheel hubs) above the ground, settled on its suspension.
+## VehicleBody3D casts its wheel ray from one radius above the hub but scales the hit
+## fraction by (rest + radius) instead of (rest + 2·radius), so the hub sits higher than
+## rest + radius would suggest. Inverting that: hub = (L + r)(rest + 2r)/(rest + r) − r.
+func hub_height_m() -> float:
+	var r := wheel_radius_m
+	var raylen := suspension_rest_length + r
+	return (settled_suspension_length_m() + r) * (raylen + r) / raylen - r
+
+
+## The same quirk sinks the drawn wheel into the road by this much at rest; the wheel mesh
+## is lifted by it so tires sit on the surface.
+func wheel_visual_lift_m() -> float:
+	return wheel_radius_m + settled_suspension_length_m() - hub_height_m()
+
+
+## Convert a ground-referenced height to the body frame.
+func local_y(ground_height_m: float) -> float:
+	return ground_height_m - hub_height_m()
 
 
 func torque_at(rpm: float) -> float:

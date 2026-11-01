@@ -1,20 +1,6 @@
-# All tunables for the map pipeline. Units: meters unless noted. Angles in degrees.
-
-crs:
-  epsg: 32610            # UTM zone 10N
-
-origin:
-  lat: 44.058            # downtown Bend, near Wall St and Oregon Ave
-  lon: -121.315
-  # base_elevation_m: null means "sample the DEM at the origin"; set a number to pin it.
-  base_elevation_m: null
-
-# Bend city limits plus a small margin, WGS84 degrees.
-bbox:
-  south: 43.99
-  west: -121.40
-  north: 44.13
-  east: -121.22
+# Shared tunables for the map pipeline. Units: meters unless noted. Angles in degrees.
+# Per-city values (CRS, origin, bbox, state speed defaults, default spawn) live in
+# cities/<id>.yaml and are deep-merged over this file by `pipeline build --city <id>`.
 
 tiles:
   size_m: 500
@@ -52,7 +38,8 @@ roads:
     primary_link: 7
     secondary_link: 7
     tertiary_link: 7
-  # Oregon statutory limits in mph used when OSM has no maxspeed. Converted to m/s in code.
+  # Fallback limits in mph used when OSM has no maxspeed. Converted to m/s in code.
+  # Cities override these with their state's statutory defaults.
   default_maxspeed_mph:
     motorway: 65
     trunk: 55
@@ -110,8 +97,9 @@ sources:
 
 paths:
   raw_dir: ../data/raw
-  build_dir: ../data/build
-  out_dir: ../game/world/tiles
+  build_dir: ../data/build/{city}
+  # {city} is replaced with the city id.
+  out_dir: ../game/world/tiles/{city}
 
 # Local fixes for OSM errors, applied after fetch. Keyed by OSM way id.
 overrides:

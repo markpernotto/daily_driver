@@ -1,6 +1,6 @@
 # Changelog
 
-## Phase 0 — Hardware smoke test (in progress, started 2026-10-31)
+## Phase 0: Hardware smoke test (in progress, started 2026-10-31)
 
 - Repo scaffold: pipeline, relay, Godot project, docs.
 - Relay protocol defined (`docs/relay-protocol.md`) with a shared Python encoder/decoder and tests.
@@ -20,7 +20,7 @@
   normal terminal. Android SDK 34, OpenJDK 17 (brew formula), Godot 4.7.2 export templates and
   the OpenXR Vendors plugin 5.1.0 are installed; `adb` sees no headset yet.
 
-## Phase 1 — Drive on a flat plane (in progress, started 2026-11-01)
+## Phase 1: Drive on a flat plane (in progress, started 2026-11-01)
 
 - Input layer: InputProfile JSON, LocalJoypadSource, RelaySource, DriverInput with keyboard
   fallback and dead-man; guided calibration scene; menu. Headless test over the fake relay.
@@ -28,7 +28,7 @@
   CarController on VehicleBody3D, chase/cockpit cameras, HUD, flat marker plane. Headless
   drive test passes (accelerate, brake, steer left, reverse). Not yet driven with the real wheel.
 
-## Phase 2 — Flat Bend roads (in progress, started 2026-11-01)
+## Phase 2: Flat Bend roads (in progress, started 2026-11-01)
 
 - `uv run pipeline build --flat` against live Overpass: 11,300 drivable ways, 75,234 nodes,
   140 roundabout segments, 165 turn restrictions, 432 stop signs, 79 signal nodes, 2,718
@@ -42,6 +42,24 @@
   is required or Godot double-registers the plugin from the Gradle build output.
 - Not yet: driven by a human with the real wheel; roundabout visual check; junction discs
   reviewed at complex intersections.
+
+## Vehicle classes and cities (2026-11-01, between Phase 2 and 3)
+
+- First person is now the default camera in both drive scenes; V toggles the chase view.
+- CarSpec grew identity, dimensions and a driver-eye point; CarController shapes the one car
+  scene from the spec (wheels, body, cabin, collision, eye) and scales the chase camera. Five
+  specs in `game/resources/vehicles/`: sedan, SUV, transit van, semi tractor (bobtail), loaded
+  dump truck. Two Godot VehicleBody3D quirks fixed on the way (cached wheel attachment points,
+  ray-scaled rest height); details in CLAUDE.md. `tests/vehicles_test.gd` drives each spec:
+  settles at its spec'd eye height within 2 cm, accelerates, holds a town-speed turn upright,
+  stops.
+- Pipeline split into shared `config.yaml` plus `cities/<id>.yaml`; `--city` flag; tiles go to
+  `game/world/tiles/<id>/` and `tiles.json` carries the city and default spawn street.
+  Shreveport, Louisiana built flat: 26,871 ways, 2,386 tiles, 651 signals, 45 stop signs, 20
+  roundabout segments, 94 restrictions. `Session` (static) holds vehicle and city; the menu
+  cycles them with V and M. `bend_test` became `city_test --city <id>`.
+- Traffic recorded as Phase 7 design in the spec (path followers on the road graph, same rules
+  module as the player).
 
 Still to do for Phase 0 (needs the rig and the headset): record real T248/TH8A axis and button
 indices, Quest export with the OpenXR Vendors plugin, latency check, direct USB-C retest.

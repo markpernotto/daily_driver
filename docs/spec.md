@@ -1,4 +1,4 @@
-# Bend Drive Sim — Build Spec
+# Bend Drive Sim: Build Spec
 
 Oct 30, 2026 · gmarqu3. Amended Oct 31, 2026: rules enforcement moved from non-goal to goal
 (see "Rules enforcement and driver education").
@@ -143,9 +143,35 @@ meshes if needed. Attribution: "© OpenStreetMap contributors" on a credits scre
 
 ## Vehicle and input
 
-One generic sedan on VehicleBody3D, driven from a calibrated input profile. Defaults in
-`game/resources/car_sedan.tres`: mass ~1,400 kg, RWD, ±32° steer, torque table, idle 800 RPM,
-redline 6,500 RPM, six gears + reverse, final drive. Physics tick 90 Hz.
+Every vehicle is one VehicleBody3D scene (`game/scenes/car.tscn`) shaped at load from a CarSpec
+resource in `game/resources/vehicles/`. The driver sees the road first-person from the spec's
+eye point; the chase camera is a flat-screen toggle. Physics tick 90 Hz.
+
+### Vehicle classes (added 2026-11-01)
+
+Mark's point: a sedan is only one view of Bend's streets. SUVs sit higher, transit vans higher
+still, trucks higher again, and each has its own mass, gearing, steering ratio and roll
+behaviour. A CarSpec carries all of it, so a class is a data file, not code:
+
+| Spec | Eye height | Mass | Notes |
+| --- | --- | --- | --- |
+| `sedan.tres` | 1.15 m | 1,400 kg | Teaching default. RWD, 6-speed, ±32° steer, 15:1. |
+| `suv.tres` | 1.50 m | 2,200 kg | 8-speed, higher centre of mass and roll influence. |
+| `transit_van.tres` | 1.80 m | 2,800 kg | Diesel torque curve, 4,300 rpm redline, long body. |
+| `semi_tractor.tres` | 2.40 m | 8,500 kg | Bobtail day cab, 10-speed, 22:1 steering, 2,100 rpm. |
+| `dump_truck.tres` | 2.50 m | 16,000 kg | Loaded tri-axle, 8-speed auto, 24:1 steering. |
+
+Heights in a spec are measured from the ground at rest; CarController converts them to body
+offsets, placing wheels, body and cabin boxes, collision and the driver eye. In VR the XR
+origin goes at the same eye point (Phase 4). Godot's VehicleBody3D needs two corrections
+that live in CarSpec/CarController, not in the numbers: wheel attachment points are cached on
+tree entry (wheels are re-entered after repositioning), and the wheel ray scales by
+(rest + r)/(rest + 2r), so rest height is derived from that formula and the drawn wheel is
+lifted to sit on the road. Tall vehicles get lower `wheel_friction_slip` so they slide before
+they roll. The menu cycles vehicles with V; `tests/vehicles_test.gd` drives every spec.
+
+Still open: per-class rules (truck routes, lane position for wide vehicles), trailers for the
+semi, and tuning each class against Mark's hands on the wheel.
 
 | Control | Device input | Behavior |
 | --- | --- | --- |
@@ -180,11 +206,38 @@ bend-drive/
 ├── relay/              uv project; src/relay/{protocol,main}.py
 ├── data/raw, data/build   gitignored
 └── game/               Godot project
-    ├── world/tiles/    generated, gitignored
-    ├── scenes/         main, car, cockpit, calibration, menu, lessons
-    ├── scripts/{input,vehicle,world,xr,rules}/
-    └── resources/      car_sedan.tres, materials, lessons/
+    ├── world/tiles/<city>/  generated, gitignored
+    ├── scenes/         main, car, drive_city, drive_flat, calibration, menu, lessons
+    ├── scripts/{input,vehicle,world,xr,rules}/, scripts/session.gd
+    └── resources/      vehicles/*.tres, materials, lessons/
 ```
+
+## Cities (added 2026-11-01)
+
+The pipeline is city-agnostic. `pipeline/config.yaml` holds shared tunables; each city is
+`pipeline/cities/<id>.yaml` with its UTM zone, origin, bounding box, state fallback speed
+limits and default spawn street, deep-merged over the base. `uv run pipeline --city <id> build`
+writes `game/world/tiles/<id>/`, and `tiles.json` carries the city block. The game lists the
+city folders it finds (M cycles them in the menu); `drive_city` spawns on the city's default
+street. Nothing in the game or rules code knows the city name.
+
+| City | EPSG | Status |
+| --- | --- | --- |
+| `bend` (Bend, Oregon) | 32610 | 997 tiles, 140 roundabout segments, 432 stops, 79 signals |
+| `shreveport` (Shreveport, Louisiana) | 32615 | 2,386 tiles, 20 roundabout segments, 45 stops, 651 signals; Bossier City excluded; OSM stop-sign coverage is thin |
+
+A new city is one YAML file plus a build; the rules module's statutory defaults come from that
+file. Rules that differ by state (right turn on red, roundabout signalling) are a Phase 6
+concern and go in the city file too.
+
+## Traffic (planned, Phase 7)
+
+The road graph already has what AI traffic needs: directed edges with lanes, one-way, turn
+lanes, turn restrictions, roundabout membership and control nodes. Traffic vehicles will be the
+same CarSpec classes driven by a path follower on that graph, obeying the same rules module as
+the player (so yield-to-traffic in roundabouts is checked against real cars, not a script).
+That is also the base the hazard scenarios build on. Not before Phase 6: rules checks against
+no traffic must work first.
 
 ## Build phases
 
@@ -203,7 +256,8 @@ bend-drive/
    indicators, infraction log, HUD toasts, Lesson and Assessment modes with a first roundabout
    lesson set. Done when a scripted lap through two Bend roundabouts scores correctly for a
    clean run and flags a deliberately bad one.
-7. **Polish.** Buildings, force feedback, minimap, engine sound, AI traffic for yield practice.
+7. **Polish and traffic.** Buildings, force feedback, minimap, engine sound, AI traffic on the
+   road graph for yield practice (see "Traffic").
 8. **Co-pilot and hazards (future).** Mac-side companion using the Claude API over the rules
    event stream; scripted hazard scenarios for defensive driving. See the section above.
 

@@ -1,5 +1,6 @@
 extends Node3D
-## Phase 2: drive the generated Bend tiles. Spawns on Wall St, reset snaps to the nearest road.
+## Drive the generated tiles of Session.city. Spawns on the city's default street, first-person
+## by default (V toggles the chase camera), reset snaps to the nearest road.
 
 @onready var _car: CarController = $Car
 @onready var _world: TileWorld = $TileWorld
@@ -8,11 +9,11 @@ extends Node3D
 
 
 func _ready() -> void:
-	_chase.current = true
+	_cockpit.current = true
 	if not _world.has_map():
 		get_tree().change_scene_to_file.call_deferred("res://scenes/menu.tscn")
 		return
-	_car.reset_to(_world.spawn_transform(_world.find_spawn("Wall")))
+	_car.reset_to(_world.spawn_transform(_world.default_spawn()))
 	_car.reset_requested.connect(func() -> void:
 		_car.reset_to(_world.nearest_road_transform(_car.global_position)))
 	# Let the first tiles load before physics drops the car.

@@ -1,6 +1,6 @@
 [gd_scene load_steps=7 format=3]
 
-[ext_resource type="Script" path="res://scripts/world/drive_bend.gd" id="1_world"]
+[ext_resource type="Script" path="res://scripts/world/drive_city.gd" id="1_world"]
 [ext_resource type="Script" path="res://scripts/world/tile_world.gd" id="2_tiles"]
 [ext_resource type="PackedScene" path="res://scenes/car.tscn" id="3_car"]
 [ext_resource type="Script" path="res://scripts/vehicle/chase_camera.gd" id="4_chase"]
@@ -13,7 +13,7 @@ ambient_light_source = 2
 ambient_light_color = Color(0.8, 0.8, 0.85, 1)
 ambient_light_energy = 0.6
 
-[node name="DriveBend" type="Node3D"]
+[node name="DriveCity" type="Node3D"]
 script = ExtResource("1_world")
 
 [node name="TileWorld" type="Node3D" parent="."]

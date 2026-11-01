@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="CarSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/car_spec.gd" id="1_spec"]
+
+[resource]
+script = ExtResource("1_spec")
+display_name = "Semi tractor (bobtail)"
+vehicle_class = "truck"
+mass_kg = 8500.0
+center_of_mass = Vector3(0.0, 0.5, -0.5)
+length_m = 6.8
+width_m = 2.5
+wheelbase_m = 4.6
+track_m = 2.0
+ground_clearance_m = 0.45
+body_top_m = 1.2
+roof_m = 3.6
+cabin_center_z_m = -1.6
+cabin_length_m = 2.6
+body_color = Color(0.75, 0.15, 0.15, 1)
+eye_height_m = 2.4
+eye_forward_m = -2.2
+eye_lateral_m = -0.6
+max_steer_deg = 42.0
+steering_ratio = 22.0
+torque_curve = PackedVector2Array(0, 400, 600, 1100, 1000, 1750, 1300, 1850, 1600, 1750, 1900, 1300, 2100, 500, 2300, 0)
+idle_rpm = 600.0
+redline_rpm = 2100.0
+stall_rpm = 350.0
+engine_inertia = 2.5
+engine_friction_nm_per_krpm = 90.0
+engine_brake_nm = 400.0
+gear_ratios = PackedFloat32Array(14.4, 8.5, 6.3, 4.6, 3.4, 2.5, 1.85, 1.35, 1.0, 0.74)
+reverse_ratio = 15.0
+final_drive = 3.55
+shift_up_rpm = 1850.0
+shift_down_rpm = 1100.0
+shift_time_s = 0.6
+wheel_radius_m = 0.5
+brake_force = 380.0
+handbrake_force = 250.0
+wheel_friction_slip = 1.5
+suspension_stiffness = 55.0
+suspension_travel = 0.25
+suspension_rest_length = 0.25
+damping_compression = 1.4
+damping_relaxation = 2.4
+roll_influence = 0.4

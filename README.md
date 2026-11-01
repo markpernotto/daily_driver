@@ -1,7 +1,9 @@
 # Bend Drive Sim
 
-A low-poly driving sim of the real street network of Bend, Oregon. Drive with a physical
-wheel, pedals and H-shifter, on a monitor or seated in a Meta Quest 3.
+A low-poly driving sim of the real street network of Bend, Oregon (and any other city with a
+config file; Shreveport, Louisiana is the second). Drive a sedan, SUV, transit van, semi
+tractor or dump truck from the driver's seat with a physical wheel, pedals and H-shifter, on a
+monitor or seated in a Meta Quest 3.
 
 Flat-shaded roads, terrain and box buildings on purpose. The value is the real road layout
 and elevation plus real controls.
@@ -10,7 +12,7 @@ and elevation plus real controls.
 
 | Folder | What | Run |
 | --- | --- | --- |
-| `pipeline/` | Builds Bend from OpenStreetMap + USGS 3DEP into glTF tiles | `cd pipeline && uv run pipeline build` |
+| `pipeline/` | Builds a city from OpenStreetMap + USGS 3DEP into glTF tiles | `cd pipeline && uv run pipeline --city bend build` |
 | `relay/` | Streams wheel/pedal/shifter state from the Mac to the Quest over UDP | `cd relay && uv run relay` |
 | `game/` | Godot 4 project, exports to Quest (Android/OpenXR) and macOS | open in Godot |
 
@@ -32,5 +34,5 @@ USGS 3D Elevation Program (public domain). No Google Maps data is used.
 
 ## Status
 
-Phases 0 through 2 are built and pass headless tests; none has been driven with the real wheel
-yet. See `CHANGELOG.md`.
+Phases 0 through 2 are built and pass headless tests, with five vehicle classes and two cities
+(Bend, Shreveport); none has been driven with the real wheel yet. See `CHANGELOG.md`.
