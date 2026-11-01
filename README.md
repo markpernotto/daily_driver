@@ -16,11 +16,13 @@ and elevation plus real controls.
 
 ## Setup (macOS, Apple silicon)
 
-1. `brew install --cask godot` (Godot 4.x stable). For Quest builds also install the Android
+1. `brew install --cask godot` (Godot 4.7.2 at time of writing). For Quest builds also install the Android
    SDK and export templates; see `docs/setup-quest.md`.
 2. `brew install sdl2` (already present if you have it).
 3. `cd pipeline && uv sync && uv run pytest`
 4. `cd relay && uv sync && uv run relay --list` to see your devices.
+5. No rig attached? `uv run relay --fake` streams synthetic devices. Check the Godot side with
+   `godot --headless --path game -s tests/relay_smoke.gd` (prints PASS).
 
 ## Attribution
 

@@ -59,7 +59,45 @@ def open_all(include: list[tuple[int, int]] | None = None) -> list[Joystick]:
     return sticks
 
 
-def read_state(j: Joystick) -> DeviceState:
+class FakeJoystick:
+    """Synthetic devices shaped like the T248 and TH8A, for dev and tests without the rig."""
+
+    def __init__(self, index: int, info: DeviceInfo):
+        self.index = index
+        self.info = info
+
+    def read(self) -> DeviceState:
+        import math
+        import time
+
+        t = time.monotonic()
+        axes = [math.sin(t + a) for a in range(self.info.n_axes)]
+        hot = int(t * 2) % max(1, self.info.n_buttons)
+        buttons = [b == hot for b in range(self.info.n_buttons)]
+        hats = [1 << (int(t) % 4) for _ in range(self.info.n_hats)]
+        return DeviceState(self.index, axes, buttons, hats)
+
+
+def fake_set() -> list[FakeJoystick]:
+    return [
+        FakeJoystick(
+            0,
+            DeviceInfo(
+                0, 0x044F, 0xB696, bytes(range(16)), 11, 26, 1, "Fake Thrustmaster Advance Racer"
+            ),
+        ),
+        FakeJoystick(
+            1,
+            DeviceInfo(
+                1, 0x044F, 0xB660, bytes(range(16, 32)), 2, 10, 0, "Fake T500 RS Gear Shift"
+            ),
+        ),
+    ]
+
+
+def read_state(j: Joystick | FakeJoystick) -> DeviceState:
+    if isinstance(j, FakeJoystick):
+        return j.read()
     h = j.handle
     axes = [sdl2.SDL_JoystickGetAxis(h, a) / 32767.0 for a in range(j.info.n_axes)]
     buttons = [bool(sdl2.SDL_JoystickGetButton(h, b)) for b in range(j.info.n_buttons)]

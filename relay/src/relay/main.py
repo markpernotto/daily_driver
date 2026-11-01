@@ -1,4 +1,4 @@
-"""`uv run relay [--list] [--monitor] [--config path]`."""
+"""`uv run relay [--list] [--monitor] [--fake] [--config path]`."""
 
 from __future__ import annotations
 
@@ -35,10 +35,13 @@ def _parse_include(items: list[str]) -> list[tuple[int, int]]:
     return out
 
 
-def run(cfg: dict, monitor: bool = False) -> int:
+def run(cfg: dict, monitor: bool = False, fake: bool = False) -> int:
     net = cfg["network"]
-    joysticks.init()
-    sticks = joysticks.open_all(_parse_include(cfg["devices"].get("include", [])))
+    if fake:
+        sticks = joysticks.fake_set()
+    else:
+        joysticks.init()
+        sticks = joysticks.open_all(_parse_include(cfg["devices"].get("include", [])))
     print(joysticks.describe(sticks))
     if not sticks:
         print("No joysticks. Plug in the wheel and shifter, then restart.", file=sys.stderr)
@@ -97,7 +100,8 @@ def run(cfg: dict, monitor: bool = False) -> int:
                 for ip in peers:
                     ctl.sendto(info, (ip, peer_port))
             # STATE at rate_hz.
-            joysticks.pump()
+            if not fake:
+                joysticks.pump()
             state = State(
                 seq, int(time.monotonic() * 1_000_000), [joysticks.read_state(j) for j in sticks]
             )
@@ -131,13 +135,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", default=str(Path(__file__).resolve().parents[2] / "config.toml"))
     ap.add_argument("--list", action="store_true", help="list joysticks and exit")
     ap.add_argument("--monitor", action="store_true", help="print live values to the console")
+    ap.add_argument("--fake", action="store_true", help="synthesize T248+TH8A-shaped devices")
     args = ap.parse_args(argv)
     cfg = load_config(Path(args.config))
     if args.list:
         joysticks.init()
         print(joysticks.describe(joysticks.open_all()))
         return 0
-    return run(cfg, monitor=args.monitor)
+    return run(cfg, monitor=args.monitor, fake=args.fake)
 
 
 if __name__ == "__main__":

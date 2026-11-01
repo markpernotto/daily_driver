@@ -23,7 +23,7 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
 - `pipeline/` Python 3.12 (uv). OSM + DEM → tiled `.glb` + `tiles.json` into `game/world/tiles/`.
 - `relay/` Python 3.12 (uv) + PySDL2. Reads wheel/pedals/shifter HID on the Mac, streams raw
   state over UDP at ≥250 Hz to the Quest. Dumb by design: no calibration here.
-- `game/` Godot 4.x project (`scripts/{input,vehicle,world,xr,rules}/`). Mobile renderer. Physics at 90 Hz. Two export targets:
+- `game/` Godot 4.7.2 project (`/Applications/Godot.app/Contents/MacOS/Godot`) (`scripts/{input,vehicle,world,xr,rules}/`). Mobile renderer. Physics at 90 Hz. Two export targets:
   Quest (Android, OpenXR, Meta vendor plugin) and macOS (flat-screen, reads wheel directly).
 - `docs/` spec, protocol, setup notes.
 
@@ -31,6 +31,10 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
 - Units: meters, seconds, kilograms. Degrees in config, radians in code.
 - GDScript: static types everywhere, `class_name` for reusable scripts.
 - Python: `ruff` for lint+format, `pytest` for unit tests. Run `uv run pytest` in each package.
+- Godot checks without the editor: `Godot --headless --path game --import`, then
+  `Godot --headless --path game --quit-after 60 -- --debug-input`. Relay decoder e2e:
+  `uv run relay --fake` in `relay/`, then `Godot --headless --path game -s tests/relay_smoke.gd`.
+- `xr/openxr/enabled.macos=false` keeps the Mac build flat and quiet; the Quest build has XR on.
 - Coordinate system: WGS84 → UTM 10N (EPSG:32610). Godot: UTM east → +X, UTM north → −Z,
   elevation → +Y. Origin and base elevation in `pipeline/config.yaml`.
 - Small commits per working step. Each phase ends with a note in `CHANGELOG.md`.

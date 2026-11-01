@@ -7,5 +7,15 @@
 - Godot input debug scene showing every joypad's name, axes and buttons live, plus relay packets.
 - Minimal OpenXR floor-and-cube scene for the Quest, selected by the `android` feature tag.
 - Pipeline foundations: config, UTM projection, road width rules, tiling, with unit tests.
+- Godot 4.7.2 (brew cask) verified: project imports headlessly, both Phase 0 scenes boot.
+- `uv run relay --fake` synthesizes T248/TH8A-shaped devices; `game/tests/relay_smoke.gd`
+  proves the GDScript decoder against the Python encoder over real UDP (discovery → HELLO →
+  INFO + STATE at 250 Hz). Passing on 2026-10-31.
+- Scope change 2026-10-31: rules enforcement moved from non-goal to goal (driver education /
+  roundabout practice). Pipeline now carries speed limits, one-way, lanes, turn lanes,
+  stop/yield/signal/crossing nodes and turn restrictions into `tiles.json`. New Phase 6.
+
+Still to do for Phase 0 (needs the rig and the headset): record real T248/TH8A axis and button
+indices, Quest export with the OpenXR Vendors plugin, latency check, direct USB-C retest.
 
 Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
