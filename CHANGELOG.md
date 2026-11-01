@@ -61,6 +61,14 @@
 - Traffic recorded as Phase 7 design in the spec (path followers on the road graph, same rules
   module as the player).
 
+- 2026-11-01, wheel found: `relay --list` showed no joysticks in Mark's terminal and in the
+  sandbox although macOS had both devices matched as HID joysticks. Cause: SDL 2.32's MFI
+  backend (GameController framework) returns nothing on macOS 27 and shadows the IOKit
+  backend. `joysticks.init()` now sets SDL_JOYSTICK_MFI=0; both devices list and stream.
+  New `relay --probe-hid` asks IOKit directly (via ctypes) and distinguishes a permission
+  denial from a backend problem. The earlier "sandbox cannot open HID" note was wrong for
+  joystick-class devices.
+
 Still to do for Phase 0 (needs the rig and the headset): record real T248/TH8A axis and button
 indices, Quest export with the OpenXR Vendors plugin, latency check, direct USB-C retest.
 

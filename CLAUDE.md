@@ -44,9 +44,13 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   `Godot --headless --path game --quit-after 60 -- --debug-input`. Relay decoder e2e:
   `uv run relay --fake` in `relay/`, then `Godot --headless --path game -s tests/relay_smoke.gd`.
 - `xr/openxr/enabled.macos=false` keeps the Mac build flat and quiet; the Quest build has XR on.
-- Claude's sandboxed shell cannot open HID devices (IOKit kIOReturnNotPermitted). Anything that
-  reads the real wheel (`relay --list/--capture/--haptic-test`, the Godot debug scene) is run by
-  Mark in a terminal; Claude works against `uv run relay --fake` and the headless tests.
+- The relay can read the real wheel from Claude's sandbox (`relay --list`, `--monitor`,
+  `--probe-hid` all work); only moving the controls needs Mark, so `relay --capture` is his.
+  If SDL lists no joysticks, run `relay --probe-hid`: it asks IOKit directly and names the cause.
+  Known cause, fixed 2026-11-01: SDL's MFI backend (Apple GameController framework) returns an
+  empty list on macOS 27 and shadows IOKit, so `joysticks.init()` sets SDL_JOYSTICK_MFI=0.
+  IOHIDManagerOpen with no matching filter fails with kIOReturnNotPermitted (keyboards need
+  Input Monitoring); joystick-only matching, which SDL uses, opens fine.
 - VehicleBody3D applies positive engine_force along the body's +Z. Our car's nose is -Z, so
   CarController negates engine force and wheel rpm. Don't "fix" the sign back.
 - VehicleWheel3D caches its attachment point on ENTER_TREE: after moving a wheel, re-enter it
@@ -90,8 +94,9 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   as a living knowledge base; keep this file current the same way.
 
 ## Hardware (confirmed in Phase 0 notes)
-- Thrustmaster T248 (Xbox/PC): macOS HID "Thrustmaster Advance Racer" 044f:b696,
-  11 axes, 26 buttons, no standard mapping. Pedals wired to the base.
+- Thrustmaster T248 (Xbox/PC): macOS HID "Thrustmaster Advance Racer" 044f:b696. Godot sees
+  11 axes, SDL (IOKit backend) 8 axes, 26 buttons, 1 hat; no standard mapping. Pedals wired to
+  the base. At rest SDL reads steering ~0 and the pedal axes at +1.0 (released = +1).
 - Thrustmaster TH8A: macOS HID "T500 RS Gear Shift" 044f:b660, 2 axes, 10 buttons,
   each gear is its own button, B7 is reverse.
 - Quest direct USB-C is partial (steering, D-pad, brake only). The Mac relay is primary.

@@ -1,4 +1,4 @@
-"""`uv run relay [--list|--capture|--haptic-test|--monitor|--fake] [--config path]`."""
+"""`uv run relay [--list|--probe-hid|--capture|--haptic-test|--monitor|--fake] [--config path]`."""
 
 from __future__ import annotations
 
@@ -134,6 +134,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="relay")
     ap.add_argument("--config", default=str(Path(__file__).resolve().parents[2] / "config.toml"))
     ap.add_argument("--list", action="store_true", help="list joysticks and exit")
+    ap.add_argument(
+        "--probe-hid", action="store_true", help="ask IOKit directly (macOS), bypassing SDL"
+    )
     ap.add_argument("--monitor", action="store_true", help="print live values to the console")
     ap.add_argument("--fake", action="store_true", help="synthesize T248+TH8A-shaped devices")
     ap.add_argument("--capture", action="store_true", help="guided calibration to relay/captures/")
@@ -148,6 +151,10 @@ def main(argv: list[str] | None = None) -> int:
         from relay import haptics
 
         return haptics.run()
+    if args.probe_hid:
+        from relay import hidprobe
+
+        return hidprobe.run()
     if args.list:
         joysticks.init()
         print(joysticks.describe(joysticks.open_all()))

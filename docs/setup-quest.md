@@ -48,3 +48,11 @@ Create two presets in Project → Export (they are saved to `game/export_presets
    fps and relay status. Confirm the cube is stable and the axes in the label follow the wheel.
 4. Direct USB-C test: plug the T248 into the Quest and watch the Quest's own joypad list in a
    later debug build (`--debug-input` on Android lists local joypads too).
+
+## Wheel not listed by the relay
+
+`uv run relay --list` printing "(no joysticks found)" while `ioreg -p IOUSB -w0 | grep -i
+thrustmaster` shows the devices means SDL's backend, not the hardware. Run
+`uv run relay --probe-hid`: it asks IOKit directly and prints each joystick-class device and
+whether it opens. The relay already disables SDL's MFI backend, which was the cause on macOS 27.
+A `kIOReturnNotPermitted` from the probe means the terminal app lacks Input Monitoring.

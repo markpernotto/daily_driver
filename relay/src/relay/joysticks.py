@@ -19,6 +19,10 @@ class Joystick:
 
 def init() -> None:
     sdl2.SDL_SetHint(sdl2.SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, b"1")
+    # SDL's MFI backend (Apple GameController framework) returns an empty joystick list on
+    # macOS 26/27 and shadows the IOKit backend, so the T248 and TH8A vanish. IOKit alone
+    # sees both. Found 2026-11-01; see `relay --probe-hid`.
+    sdl2.SDL_SetHint(b"SDL_JOYSTICK_MFI", b"0")
     if sdl2.SDL_Init(sdl2.SDL_INIT_JOYSTICK | sdl2.SDL_INIT_HAPTIC) != 0:
         raise RuntimeError(sdl2.SDL_GetError().decode())
 
@@ -30,8 +34,8 @@ def _guid_bytes(guid: sdl2.SDL_JoystickGUID) -> bytes:
 def open_all(include: list[tuple[int, int]] | None = None) -> list[Joystick]:
     """Open every joystick SDL sees, or only those whose (vendor, product) is in `include`."""
     sticks: list[Joystick] = []
-    # macOS fills the device list from IOKit callbacks; give it a few pumps.
-    for _ in range(20):
+    # macOS fills the device list from IOKit callbacks; give it a few pumps (up to ~3 s).
+    for _ in range(60):
         sdl2.SDL_PumpEvents()
         sdl2.SDL_JoystickUpdate()
         if sdl2.SDL_NumJoysticks() > 0:
@@ -126,4 +130,12 @@ def describe(sticks: list[Joystick]) -> str:
             f"[{i.index}] {i.name}  vid:pid {i.vendor:04x}:{i.product:04x}  "
             f"axes {i.n_axes} buttons {i.n_buttons} hats {i.n_hats}"
         )
-    return "\n".join(lines) or "(no joysticks found)"
+    if lines:
+        return "\n".join(lines)
+    return (
+        "(no joysticks found)\n"
+        "  Run `uv run relay --probe-hid` to ask IOKit directly. If it lists the wheel, SDL's\n"
+        "  backend selection is at fault (we disable SDL_JOYSTICK_MFI for that reason). If it\n"
+        "  reports kIOReturnNotPermitted, grant your terminal Input Monitoring in System\n"
+        "  Settings > Privacy & Security. Quit any browser tab holding the wheel (WebUSB)."
+    )
