@@ -1,0 +1,116 @@
+# All tunables for the map pipeline. Units: meters unless noted. Angles in degrees.
+
+crs:
+  epsg: 32610            # UTM zone 10N
+
+origin:
+  lat: 44.058            # downtown Bend, near Wall St and Oregon Ave
+  lon: -121.315
+  # base_elevation_m: null means "sample the DEM at the origin"; set a number to pin it.
+  base_elevation_m: null
+
+# Bend city limits plus a small margin, WGS84 degrees.
+bbox:
+  south: 43.99
+  west: -121.40
+  north: 44.13
+  east: -121.22
+
+tiles:
+  size_m: 500
+
+terrain:
+  spacing_m: 10.0        # heightmap grid spacing after decimation
+
+roads:
+  densify_m: 5.0         # centerline sample spacing
+  smooth_window: 7       # odd number of samples for the moving-average height smoother
+  lift_m: 0.15           # ribbon height above terrain
+  lane_width_m: 3.5
+  # Z-fighting offsets by class, millimeters, added to lift_m. Higher class draws on top.
+  class_offset_mm:
+    motorway: 6
+    trunk: 5
+    primary: 4
+    secondary: 3
+    tertiary: 2
+    residential: 1
+    unclassified: 1
+    service: 0
+  # Default width when neither `width` nor `lanes` is tagged.
+  default_width_m:
+    motorway: 14
+    trunk: 12
+    primary: 12
+    secondary: 10
+    tertiary: 9
+    residential: 7
+    unclassified: 7
+    service: 5
+    motorway_link: 7
+    trunk_link: 7
+    primary_link: 7
+    secondary_link: 7
+    tertiary_link: 7
+  # Oregon statutory limits in mph used when OSM has no maxspeed. Converted to m/s in code.
+  default_maxspeed_mph:
+    motorway: 65
+    trunk: 55
+    primary: 35
+    secondary: 30
+    tertiary: 25
+    residential: 25
+    unclassified: 25
+    service: 15
+    motorway_link: 45
+    trunk_link: 35
+    primary_link: 30
+    secondary_link: 25
+    tertiary_link: 25
+  drivable_classes:
+    - motorway
+    - trunk
+    - primary
+    - secondary
+    - tertiary
+    - residential
+    - unclassified
+    - service
+    - motorway_link
+    - trunk_link
+    - primary_link
+    - secondary_link
+    - tertiary_link
+  roundabout_island_lift_m: 0.3
+
+buildings:
+  enabled: false
+  level_height_m: 3.0
+  default_height_m: 6.0
+
+# Traffic-control node tags kept for rules enforcement.
+controls:
+  node_tags:
+    - stop
+    - give_way
+    - traffic_signals
+    - crossing
+    - mini_roundabout
+  keep_restrictions: true
+
+sources:
+  overpass_url: https://overpass-api.de/api/interpreter
+  tnm_products_url: https://tnmaccess.nationalmap.gov/api/v1/products
+  # Preferred first; falls back to the next dataset if the first has no coverage.
+  dem_datasets:
+    - "Digital Elevation Model (DEM) 1 meter"
+    - "National Elevation Dataset (NED) 1/3 arc-second"
+
+paths:
+  raw_dir: ../data/raw
+  build_dir: ../data/build
+  out_dir: ../game/world/tiles
+
+# Local fixes for OSM errors, applied after fetch. Keyed by OSM way id.
+overrides:
+  ways: {}

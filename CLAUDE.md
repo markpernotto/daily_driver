@@ -1,0 +1,56 @@
+# Bend Drive Sim
+
+Low-poly driving sim of Bend, Oregon's real street network. Physical wheel, pedals and H-shifter
+are the primary input. Runs standalone on a Meta Quest 3 (Android + OpenXR) and flat-screen on
+macOS from one Godot 4 project. Enforces real traffic rules so it can serve as a practice tool
+for new drivers learning Bend's roundabouts, and possibly driver education. Full spec: `docs/spec.md`.
+
+## Hard constraints
+- No Google Maps data, ever. Map data is OpenStreetMap (ODbL) + USGS 3DEP (public domain).
+- No Windows, no PC VR streaming. The Quest build is self-contained.
+- The game never touches the network at runtime, except the LAN input relay.
+- Never hard-code device names or axis indices. All bindings come from the calibrated input
+  profile at `user://input_profile.json`.
+- Every tunable number lives in a resource (`game/resources/*.tres`) or config
+  (`pipeline/config.yaml`, `relay/config.toml`), never inline.
+- Generated files are gitignored. `uv run pipeline build` must recreate them from scratch.
+- The pipeline must preserve OSM traffic-control data (maxspeed, oneway, lanes, turn:lanes,
+  junction=roundabout, stop/give_way/traffic_signals/crossing nodes, turn restrictions) into
+  `tiles.json`. Rules enforcement depends on it; dropping it means re-tiling later.
+- Rules thresholds (stop tolerance, speed grace, yield speed) are config, logged per infraction.
+
+## Layout
+- `pipeline/` Python 3.12 (uv). OSM + DEM → tiled `.glb` + `tiles.json` into `game/world/tiles/`.
+- `relay/` Python 3.12 (uv) + PySDL2. Reads wheel/pedals/shifter HID on the Mac, streams raw
+  state over UDP at ≥250 Hz to the Quest. Dumb by design: no calibration here.
+- `game/` Godot 4.x project (`scripts/{input,vehicle,world,xr,rules}/`). Mobile renderer. Physics at 90 Hz. Two export targets:
+  Quest (Android, OpenXR, Meta vendor plugin) and macOS (flat-screen, reads wheel directly).
+- `docs/` spec, protocol, setup notes.
+
+## Conventions
+- Units: meters, seconds, kilograms. Degrees in config, radians in code.
+- GDScript: static types everywhere, `class_name` for reusable scripts.
+- Python: `ruff` for lint+format, `pytest` for unit tests. Run `uv run pytest` in each package.
+- Coordinate system: WGS84 → UTM 10N (EPSG:32610). Godot: UTM east → +X, UTM north → −Z,
+  elevation → +Y. Origin and base elevation in `pipeline/config.yaml`.
+- Small commits per working step. Each phase ends with a note in `CHANGELOG.md`.
+
+## Relay protocol (summary; full detail in `docs/relay-protocol.md`)
+- UDP, little-endian. Relay beacons on broadcast port 47800 at 1 Hz; the Quest replies HELLO;
+  the relay then unicasts STATE packets at 250 Hz. Manual peer IP in `relay/config.toml`.
+- STATE carries seq, monotonic timestamp (µs), and per-device blocks of raw float axes
+  and a button bitfield. The game drops out-of-order seq and brakes to a stop after 250 ms
+  without a packet.
+
+## Hardware (confirmed in Phase 0 notes)
+- Thrustmaster T248 (Xbox/PC): macOS HID "Thrustmaster Advance Racer" 044f:b696,
+  11 axes, 26 buttons, no standard mapping. Pedals wired to the base.
+- Thrustmaster TH8A: macOS HID "T500 RS Gear Shift" 044f:b660, 2 axes, 10 buttons,
+  each gear is its own button, B7 is reverse.
+- Quest direct USB-C is partial (steering, D-pad, brake only). The Mac relay is primary.
+- Godot caps joypad axes at JOY_AXIS_MAX = 10; the T248 exposes 11. The relay sends all axes.
+
+## Phases
+0 hardware smoke test → 1 flat plane drive → 2 flat Bend roads → 3 elevation → 4 VR →
+5 manual transmission → 6 rules enforcement + lessons → 7 polish. Each phase has acceptance criteria in `docs/spec.md`.
+Do not start a phase before the previous one's demo passes.

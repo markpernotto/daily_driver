@@ -1,0 +1,229 @@
+# Bend Drive Sim — Build Spec
+
+Oct 30, 2026 · gmarqu3. Amended Oct 31, 2026: rules enforcement moved from non-goal to goal
+(see "Rules enforcement and driver education").
+
+## Overview
+
+Build a low-poly driving sim of the real street network of Bend, Oregon, driven with a physical
+wheel, pedals and H-shifter, viewable on a flat screen or in a Meta Quest 3. Graphics stay
+deliberately simple: flat-shaded roads, terrain and box buildings. The value is the real road
+layout and elevation, plus real controls, plus real traffic rules.
+
+## Goals
+
+- Drive any public road inside Bend city limits, on real elevation.
+- Use the existing wheel, pedals and H-shifter as primary input.
+- Run in VR on a Quest 3 (seated, wheel in hands) or on a monitor, from one codebase.
+- Keep the map pipeline reproducible: one command rebuilds Bend from open data.
+- Enforce real traffic rules (speed limits, stop/yield, signals, one-way, roundabout entry and
+  lane discipline) and report infractions, so the sim works as a practice tool for new drivers
+  learning Bend's roundabouts and, potentially, in driver education programs.
+
+## Non-goals (v1)
+
+- No Google Maps data of any kind. Its terms forbid extracting geometry for use in another
+  engine. All map data comes from OpenStreetMap and USGS.
+- No AI traffic or pedestrians in v1. Rules enforcement starts with the player's own behavior
+  against static controls; interacting traffic is a later phase.
+- No photoreal textures, weather or day/night cycle.
+- No multiplayer, no PC VR streaming.
+- No realistic tire model; arcade-plausible physics is the bar.
+
+## Rules enforcement and driver education (added Oct 31, 2026)
+
+Purpose: help new drivers get used to Bend's roundabouts and general road rules in a safe
+place; possibly usable in driver education. This shapes three things:
+
+1. **Pipeline keeps traffic-control data.** From OSM: `maxspeed`, `oneway`, `lanes`,
+   `turn:lanes`, `junction=roundabout`, `highway=stop`, `highway=give_way`,
+   `highway=traffic_signals` (with `direction` and `stop` tags), `highway=crossing`,
+   `restriction` relations (no_left_turn etc.), `highway=mini_roundabout`. These are written to
+   `tiles.json` as a road graph with per-edge attributes and per-node controls. Default speed
+   limits per road class live in `pipeline/config.yaml` (Oregon statutory: 25 mph residential,
+   20 mph business district, 15 mph alleys) for ways without `maxspeed`.
+2. **A rules module in the game** (`game/scripts/rules/`) observes the car against the graph:
+   current edge, direction of travel vs oneway, speed vs limit, approach to a stop node
+   (must reach ~0 before the line), yield at roundabout entry (v1: yield line stop-or-slow
+   check; with traffic in a later phase, true gap acceptance), lane position in multi-lane
+   roundabouts, signaling (wheel buttons as indicators; v1 checks indicator before exit of a
+   roundabout). Each infraction is an event with time, position, rule id and severity; a
+   session log is written to `user://sessions/`.
+3. **Teaching modes.** Free drive (infractions shown as HUD toasts), Lesson (scripted route,
+   e.g. "enter Reed Market / 15th roundabout from the east, take the third exit"), and
+   Assessment (scored run, report at the end). Lesson definitions are data files
+   (`game/resources/lessons/*.tres`), not code.
+
+Open: whether "driver education" implies an instructor view or export of session reports.
+Keep the session log format simple JSON so either is possible later.
+
+## Hardware and platform
+
+The sim runs natively on the Quest 3 as a standalone app. The wheel, pedals and shifter plug
+into the Mac, and a small relay app streams their state to the Quest over local Wi-Fi. No
+Windows PC is involved, and the low-poly look is what makes standalone rendering feasible.
+
+| Component | Role | Connection |
+| --- | --- | --- |
+| Meta Quest 3 | Runs the sim standalone (Android + OpenXR): physics, rendering, head tracking | Wi-Fi to home LAN; USB-C to Mac only for deploying builds |
+| Mac | Reads wheel, pedals, shifter; runs the relay; dev machine; runs the flat-screen build | USB to wheel; ideally wired Ethernet |
+| Wheel base | Steering axis, buttons, force feedback (later) | USB to Mac |
+| Pedals | Throttle, brake, clutch axes | Via the wheel base |
+| H-shifter | Gears 1–6 + R as buttons; none pressed = neutral | USB to Mac |
+| Router | Carries relay packets Mac → Quest | Quest on 5 GHz or 6 GHz band |
+
+Constraints:
+
+- No Windows and no PC VR streaming. The Quest build must be self-contained.
+- One Godot project, two export targets: Quest (Android, OpenXR, Meta vendor plugin) and macOS
+  (flat-screen, reads the wheel directly, no relay needed).
+- Input relay: a small macOS app reads raw axes and buttons through SDL and sends them as UDP
+  packets at 250 Hz or more. Each packet carries a sequence number, timestamp, raw axes and raw
+  buttons. Calibration stays in the game, so the relay stays dumb.
+- The Quest uses only the newest packet and drops out-of-order ones. If no packet arrives for
+  250 ms, the car brakes to a stop and shows a "wheel disconnected" notice.
+- Discovery: the relay broadcasts on the LAN and the Quest locks onto the first relay it hears;
+  a manual IP in the relay config is the fallback.
+- Never hard-code device names or axis indices. Every binding comes from a saved input profile
+  built in a calibration screen.
+
+## Tech stack
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Engine | Godot 4.x latest stable, Mobile renderer | Open source, exports to Quest and macOS from a Mac, VehicleBody3D |
+| Game code | GDScript with static typing | Fast iteration; C# only if profiling demands it |
+| VR | Godot OpenXR + Godot OpenXR Vendors plugin (Meta) | Native standalone Quest builds |
+| Input relay | Python 3.12 + PySDL2, UDP | Reads wheel HID on macOS, streams to the Quest |
+| Pipeline | Python 3.12, managed with uv | Mature geo libraries |
+| Map data | OpenStreetMap via Overpass API | Free, ODbL, Bend is mapped in detail |
+| Elevation | USGS 3DEP DEM (1 m where available, else 1/3 arc-second) | Free, public domain |
+| Geo libraries | shapely, pyproj, rasterio, numpy | Parsing, projection, raster sampling |
+| Mesh output | trimesh → .glb tiles + JSON metadata | Godot imports glTF natively |
+
+Performance budget: the Quest 3 has a mobile GPU. Keep draw calls and triangle counts low from
+day one. Flat-shaded, unlit-or-simple materials only; no real-time shadows in v1.
+
+## Map data pipeline
+
+`uv run pipeline build` fetches OSM and DEM data for Bend and writes tiled `.glb` meshes plus
+metadata into the Godot project. Raw downloads are cached and gitignored; outputs are
+regenerated, not committed.
+
+### Coordinate system
+
+- Project lat/lon to UTM zone 10N (EPSG:32610), in meters.
+- Local origin: downtown Bend near Wall St and Oregon Ave (about 44.058, −121.315), stored in
+  `pipeline/config.yaml`.
+- Godot axes: UTM east → +X, UTM north → −Z, elevation → +Y. Subtract a base elevation so the
+  world sits near Y = 0.
+- Bounding box starts as Bend city limits plus a margin, configurable.
+
+### Steps
+
+1. Fetch roads: ways tagged `highway` in drivable classes (motorway, trunk, primary, secondary,
+   tertiary, residential, unclassified, service, and `_link` variants). Keep lanes, width,
+   oneway, junction, name, maxspeed, bridge, layer, turn:lanes. Also fetch traffic-control nodes
+   and turn-restriction relations (see rules section).
+2. Fetch elevation: 3DEP DEM tiles covering the bbox, mosaicked into one GeoTIFF.
+3. Build terrain: resample the DEM into a heightmap mesh per tile at about 10 m spacing.
+4. Build road ribbons: densify centerlines to ~5 m, sample the DEM, smooth heights along the
+   way, extrude a flat ribbon at road width raised ~0.15 m above terrain.
+5. Road width: `width` if present; else `lanes × 3.5 m`; else a per-class default from config.
+6. Intersections v1: let ribbons overlap; add a filled disc at each junction sized to the widest
+   connecting road; offset heights a few mm by class to avoid z-fighting.
+7. Roundabouts: `junction=roundabout` closed ways render as ribbons; add a raised center island.
+8. Bridges: `bridge=yes` interpolates height linearly between endpoints.
+9. Buildings (later): extrude footprints, height from `building:levels × 3 m`, else 6 m.
+10. Tile and export: 500 m tiles, `tile_<x>_<z>.glb` with separate road and terrain meshes,
+    plus `tiles.json` with bounds, origin, road graph, controls and spawn points.
+
+Collision: trimesh collision generated on import (ConcavePolygonShape3D), coarser than render
+meshes if needed. Attribution: "© OpenStreetMap contributors" on a credits screen and README.
+
+## Vehicle and input
+
+One generic sedan on VehicleBody3D, driven from a calibrated input profile. Defaults in
+`game/resources/car_sedan.tres`: mass ~1,400 kg, RWD, ±32° steer, torque table, idle 800 RPM,
+redline 6,500 RPM, six gears + reverse, final drive. Physics tick 90 Hz.
+
+| Control | Device input | Behavior |
+| --- | --- | --- |
+| Steering | Wheel axis | Full rotation (profile, e.g. 900°) → steer angle via ratio, default 15:1 |
+| Throttle | Pedal axis | 0–1; inversion and deadzone in profile |
+| Brake | Pedal axis | 0–1, optional mild non-linear curve |
+| Clutch | Pedal axis | 0–1; engaged below threshold, slips between |
+| Gears 1–6, R | Shifter buttons | Gear = pressed button; none = neutral |
+| Indicators L/R | Wheel buttons | Needed for rules checks on turns and roundabout exits |
+| Recenter VR | Wheel button | Resets head to driver seat |
+| Reset car | Wheel button | Upright on nearest road |
+| Camera toggle | Wheel button | Cockpit / chase (flat-screen only) |
+
+Calibration screen: lists every joypad with live raw values; guided flow detects axes and
+min/max; saves `user://input_profile.json`; keyboard fallback for dev. Transmission modes:
+H-pattern with clutch, H-pattern auto-clutch, automatic. Force feedback later via the relay.
+
+## VR integration
+
+Seated cockpit parented to the car. XROrigin3D under the car at the driver's head; XRCamera3D
+follows tracking; local/seated reference space; recenter via wheel button. Visible steering
+wheel mesh rotates with the real wheel. Hold 72 Hz minimum. No camera shake or forced motion.
+Mirrors out of scope. HUD is on the dash mesh, not screen-space.
+
+## Project structure
+
+```
+bend-drive/
+├── CLAUDE.md, README.md, CHANGELOG.md
+├── docs/               spec, relay protocol, setup notes
+├── pipeline/           uv project; src/pipeline/{fetch_osm,fetch_dem,terrain,roads,buildings,export}.py
+├── relay/              uv project; src/relay/{protocol,main}.py
+├── data/raw, data/build   gitignored
+└── game/               Godot project
+    ├── world/tiles/    generated, gitignored
+    ├── scenes/         main, car, cockpit, calibration, menu, lessons
+    ├── scripts/{input,vehicle,world,xr,rules}/
+    └── resources/      car_sedan.tres, materials, lessons/
+```
+
+## Build phases
+
+0. **Hardware smoke test.** Input debug scene; OpenXR floor-and-cube on the Quest; relay
+   prototype; direct USB-C test. Done when every control shows distinct values, the cube is
+   stable, and relayed inputs reach the Quest with no noticeable lag.
+1. **Drive on a flat plane.** Car, engine, automatic gearbox, calibration, profile save/load,
+   cockpit and chase cameras.
+2. **Flat Bend roads.** Pipeline exports ribbons and junction discs; spawn and reset-to-road.
+   Done when Wall St to the Old Mill District matches OSM, including roundabouts.
+3. **Elevation.** DEM, terrain tiles, draped roads, bridges, tile streaming. Done when Awbrey
+   Butte and the Pilot Butte summit road are drivable with no gaps.
+4. **VR.** XR toggle, seated rig, recenter, animated wheel, dash HUD. 15 min at ≥72 Hz.
+5. **Manual transmission.** H-shifter, clutch, stall/slip, three modes.
+6. **Rules enforcement.** Road-graph tracking, speed/stop/yield/one-way/roundabout checks,
+   indicators, infraction log, HUD toasts, Lesson and Assessment modes with a first roundabout
+   lesson set. Done when a scripted lap through two Bend roundabouts scores correctly for a
+   clean run and flags a deliberately bad one.
+7. **Polish.** Buildings, force feedback, minimap, engine sound, AI traffic for yield practice.
+
+## Open questions
+
+- [x] Hardware: Thrustmaster T248 (Xbox/PC) + TH8A. macOS reads both as generic HID. Quest
+      direct USB is partial. Mac relay is the confirmed path. Force feedback on macOS unknown.
+- [x] Mac is Apple silicon (aarch64). Wired Ethernet near the rig: unknown.
+- [ ] Force feedback: must-have or nice-to-have?
+- [ ] Map extent beyond city limits (Sunriver, Tumalo, Mt. Bachelor)?
+- [ ] Private or open source? Affects ODbL share-alike on distributed derived data.
+- [ ] What does "Facet Build" refer to, and what conventions from it should this project follow?
+- [ ] Driver education: is an instructor view or exported session report needed?
+
+## Risks
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| Godot caps joypads at 10 axes; T248 has 11 | A pedal may be invisible to the Mac build | Relay sends all axes; Mac build can also consume the relay locally |
+| Overlapping ribbons at complex junctions | Visual glitches, bumpy collision | Accept for v1; v2 builds junction polygons with shapely unions |
+| DEM noise makes roads lumpy | Bouncy car | Smooth heights per way; tune window in config |
+| Quest can't hold frame rate | Missed 72 Hz | Coarse collision, nearby-tile collision only, visibility ranges, no shadows |
+| Wi-Fi jitter on the relay | Steering lag or stuck input | 5/6 GHz, wired Mac, 250 ms dead-man stop |
+| OSM gaps or wrong tags | Missing roads, wrong speed limits or missing stop signs | Report upstream; local overrides file in pipeline config; rules checks degrade gracefully when a control is missing |
+| Rules checks feel wrong (false infractions) | Undermines the teaching use | Tunable thresholds in config; every infraction logged with position for review |

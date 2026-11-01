@@ -1,0 +1,33 @@
+# Bend Drive Sim
+
+A low-poly driving sim of the real street network of Bend, Oregon. Drive with a physical
+wheel, pedals and H-shifter, on a monitor or seated in a Meta Quest 3.
+
+Flat-shaded roads, terrain and box buildings on purpose. The value is the real road layout
+and elevation plus real controls.
+
+## Parts
+
+| Folder | What | Run |
+| --- | --- | --- |
+| `pipeline/` | Builds Bend from OpenStreetMap + USGS 3DEP into glTF tiles | `cd pipeline && uv run pipeline build` |
+| `relay/` | Streams wheel/pedal/shifter state from the Mac to the Quest over UDP | `cd relay && uv run relay` |
+| `game/` | Godot 4 project, exports to Quest (Android/OpenXR) and macOS | open in Godot |
+
+## Setup (macOS, Apple silicon)
+
+1. `brew install --cask godot` (Godot 4.x stable). For Quest builds also install the Android
+   SDK and export templates; see `docs/setup-quest.md`.
+2. `brew install sdl2` (already present if you have it).
+3. `cd pipeline && uv sync && uv run pytest`
+4. `cd relay && uv sync && uv run relay --list` to see your devices.
+
+## Attribution
+
+Map data © OpenStreetMap contributors, licensed under the
+[Open Database License](https://www.openstreetmap.org/copyright). Elevation data from the
+USGS 3D Elevation Program (public domain). No Google Maps data is used.
+
+## Status
+
+Phase 0 (hardware smoke test) in progress. See `CHANGELOG.md`.

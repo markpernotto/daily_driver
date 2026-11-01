@@ -1,0 +1,50 @@
+from pipeline.fetch_osm import parse_overpass
+
+SAMPLE = {
+    "elements": [
+        {"type": "node", "id": 1, "lat": 44.0, "lon": -121.3},
+        {
+            "type": "node",
+            "id": 2,
+            "lat": 44.001,
+            "lon": -121.3,
+            "tags": {"highway": "stop", "direction": "forward"},
+        },
+        {"type": "node", "id": 3, "lat": 44.002, "lon": -121.3},
+        {
+            "type": "way",
+            "id": 10,
+            "nodes": [1, 2, 3],
+            "tags": {"highway": "residential", "name": "NW Wall St", "maxspeed": "25 mph"},
+        },
+        {"type": "way", "id": 11, "nodes": [1, 3], "tags": {"highway": "footway"}},
+        {"type": "way", "id": 12, "nodes": [3, 1], "tags": {"highway": "primary"}},
+        {
+            "type": "relation",
+            "id": 100,
+            "tags": {"type": "restriction", "restriction": "no_left_turn"},
+            "members": [
+                {"type": "way", "ref": 10, "role": "from"},
+                {"type": "node", "ref": 3, "role": "via"},
+                {"type": "way", "ref": 12, "role": "to"},
+            ],
+        },
+    ]
+}
+
+
+def test_parse_filters_and_keeps_controls():
+    data = parse_overpass(SAMPLE, ["residential", "primary"])
+    assert [w.osm_id for w in data.ways] == [10, 12]
+    assert data.ways[0].tags["maxspeed"] == "25 mph"
+    stops = data.control_nodes(["stop", "give_way"])
+    assert [n.osm_id for n in stops] == [2]
+    assert stops[0].tags["direction"] == "forward"
+    assert len(data.restrictions) == 1
+    r = data.restrictions[0]
+    assert (r.kind, r.from_way, r.via_node, r.to_way) == ("no_left_turn", 10, 3, 12)
+
+
+def test_overrides_apply():
+    data = parse_overpass(SAMPLE, ["residential", "primary"], {"10": {"maxspeed": "20 mph"}})
+    assert data.ways[0].tags["maxspeed"] == "20 mph"

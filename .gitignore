@@ -1,0 +1,28 @@
+# Generated map data: rebuilt with `uv run pipeline build`
+data/raw/*
+data/build/*
+!data/raw/.gitkeep
+!data/build/.gitkeep
+game/world/tiles/*
+!game/world/tiles/.gitkeep
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Godot
+game/.godot/
+game/android/
+game/export/
+*.import.tmp
+
+# Godot OpenXR Vendors plugin is vendored at setup time, not committed
+game/addons/godotopenxrvendors/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

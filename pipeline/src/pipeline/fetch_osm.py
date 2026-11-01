@@ -1,0 +1,134 @@
+"""Fetch drivable ways, traffic-control nodes and turn restrictions from Overpass.
+
+Raw JSON is cached in data/raw so a rebuild is offline after the first run.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import requests
+
+from pipeline.config import Config
+from pipeline.roads import Way
+
+
+@dataclass
+class Node:
+    osm_id: int
+    lat: float
+    lon: float
+    tags: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class Restriction:
+    """A turn restriction relation: from way → via node → to way."""
+
+    osm_id: int
+    kind: str  # e.g. no_left_turn, only_straight_on
+    from_way: int
+    via_node: int
+    to_way: int
+
+
+@dataclass
+class OsmData:
+    nodes: dict[int, Node]
+    ways: list[Way]
+    restrictions: list[Restriction]
+
+    def control_nodes(self, control_tags: list[str]) -> list[Node]:
+        return [n for n in self.nodes.values() if n.tags.get("highway") in control_tags]
+
+
+def build_query(cfg: Config) -> str:
+    classes = "|".join(cfg.drivable_classes)
+    controls = "|".join(cfg.control_node_tags)
+    bbox = cfg.bbox.as_overpass()
+    return f"""
+[out:json][timeout:180];
+(
+  way["highway"~"^({classes})$"]({bbox});
+  node["highway"~"^({controls})$"]({bbox});
+  relation["type"="restriction"]({bbox});
+);
+out body;
+>;
+out skel qt;
+"""
+
+
+def fetch_overpass(cfg: Config, force: bool = False) -> dict:
+    query = build_query(cfg)
+    raw_dir = cfg.path("raw_dir")
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    key = hashlib.sha1(query.encode()).hexdigest()[:12]
+    cache = raw_dir / f"overpass_{key}.json"
+    if cache.exists() and not force:
+        return json.loads(cache.read_text())
+    url = cfg.raw["sources"]["overpass_url"]
+    resp = requests.post(url, data={"data": query}, timeout=300)
+    resp.raise_for_status()
+    cache.write_text(resp.text)
+    return resp.json()
+
+
+def parse_overpass(payload: dict, drivable: list[str], overrides: dict | None = None) -> OsmData:
+    overrides = overrides or {}
+    nodes: dict[int, Node] = {}
+    ways: list[Way] = []
+    restrictions: list[Restriction] = []
+    for el in payload.get("elements", []):
+        t = el.get("type")
+        if t == "node":
+            nodes[el["id"]] = Node(el["id"], el["lat"], el["lon"], el.get("tags", {}))
+        elif t == "way":
+            tags = dict(el.get("tags", {}))
+            tags.update(overrides.get(str(el["id"]), {}))
+            hw = tags.get("highway")
+            if hw in drivable and len(el.get("nodes", [])) >= 2:
+                ways.append(Way(el["id"], hw, list(el["nodes"]), tags))
+        elif t == "relation" and el.get("tags", {}).get("type") == "restriction":
+            r = _parse_restriction(el)
+            if r:
+                restrictions.append(r)
+    return OsmData(nodes, ways, restrictions)
+
+
+def _parse_restriction(el: dict) -> Restriction | None:
+    kind = el["tags"].get("restriction") or el["tags"].get("restriction:motorcar")
+    if not kind:
+        return None
+    frm = via = to = None
+    for m in el.get("members", []):
+        if m["role"] == "from" and m["type"] == "way":
+            frm = m["ref"]
+        elif m["role"] == "via" and m["type"] == "node":
+            via = m["ref"]
+        elif m["role"] == "to" and m["type"] == "way":
+            to = m["ref"]
+    if frm is None or via is None or to is None:
+        return None  # via-way restrictions are rare in Bend; skip in v1
+    return Restriction(el["id"], kind, frm, via, to)
+
+
+def load_or_fetch(cfg: Config, force: bool = False) -> OsmData:
+    payload = fetch_overpass(cfg, force=force)
+    return parse_overpass(payload, cfg.drivable_classes, cfg.raw.get("overrides", {}).get("ways"))
+
+
+def save_build_json(data: OsmData, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {
+                "nodes": {k: [v.lat, v.lon, v.tags] for k, v in data.nodes.items()},
+                "ways": [[w.osm_id, w.highway, w.node_ids, w.tags] for w in data.ways],
+                "restrictions": [vars(r) for r in data.restrictions],
+            }
+        )
+    )
