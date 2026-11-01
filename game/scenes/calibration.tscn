@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/input/calibration.gd" id="1_cal"]
+[ext_resource type="PackedScene" path="res://scenes/driver_input.tscn" id="2_di"]
+
+[node name="Calibration" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1_cal")
+
+[node name="DriverInput" parent="." instance=ExtResource("2_di")]

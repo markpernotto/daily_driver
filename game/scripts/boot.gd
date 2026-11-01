@@ -1,9 +1,9 @@
 extends Node
 ## Phase 0 entry point. Loads the OpenXR smoke scene when a runtime is up (always on the
-## Quest), otherwise the flat-screen input debug scene. Override with --xr or --debug-input.
+## Quest), otherwise the flat-screen menu. Override with --xr or --debug-input.
 
 const XR_SCENE := "res://scenes/xr_smoke.tscn"
-const DEBUG_SCENE := "res://scenes/input_debug.tscn"
+const DEBUG_SCENE := "res://scenes/menu.tscn"
 
 
 func _ready() -> void:

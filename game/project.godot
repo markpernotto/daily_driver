@@ -31,3 +31,4 @@ openxr/enabled=true
 openxr/startup_alert=false
 shaders/enabled=true
 openxr/enabled.macos=false
+openxr/extensions/hand_tracking=false

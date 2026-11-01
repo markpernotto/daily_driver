@@ -1,0 +1,158 @@
+class_name DriverInput
+extends Node
+## The one place the car reads input from. Applies the InputProfile to whichever source has
+## each bound device (relay first, then local joypads), overlays a keyboard fallback for dev,
+## and reports `wheel_connected` for the dead-man stop.
+##
+## Keyboard: arrows steer/throttle/brake, C clutch, Z/X gear down/up, R reset, V camera,
+## Home recenter. Steering ramps so it is drivable.
+
+signal profile_changed(profile: InputProfile)
+
+@export var keyboard_steer_rate: float = 2.5  # full lock per second
+@export var keyboard_return_rate: float = 4.0
+
+var profile: InputProfile = InputProfile.new()
+var sources: Array[InputSource] = []
+
+var steering: float = 0.0  # -1 left .. +1 right
+var throttle: float = 0.0
+var brake: float = 0.0
+var clutch: float = 0.0
+var gear: int = 0  # -1 R, 0 N, 1..6
+var wheel_connected: bool = false
+var using_keyboard: bool = false
+
+var _pressed: Dictionary = {}
+var _just_pressed: Dictionary = {}
+var _kb_steer: float = 0.0
+var _kb_gear: int = 0
+
+const KB_ACTIONS := {
+	"kb_steer_left": KEY_LEFT, "kb_steer_right": KEY_RIGHT, "kb_throttle": KEY_UP,
+	"kb_brake": KEY_DOWN, "kb_clutch": KEY_C, "kb_gear_down": KEY_Z, "kb_gear_up": KEY_X,
+	"kb_reset_car": KEY_R, "kb_camera_toggle": KEY_V, "kb_recenter_view": KEY_HOME,
+	"kb_indicator_left": KEY_Q, "kb_indicator_right": KEY_E, "kb_menu": KEY_ESCAPE,
+}
+
+
+func _ready() -> void:
+	_ensure_keyboard_actions()
+	for child in get_children():
+		if child is InputSource:
+			sources.append(child)
+	reload_profile()
+
+
+func reload_profile() -> void:
+	profile = InputProfile.load_from()
+	profile_changed.emit(profile)
+
+
+func _ensure_keyboard_actions() -> void:
+	for action: String in KB_ACTIONS:
+		if InputMap.has_action(action):
+			continue
+		InputMap.add_action(action)
+		var ev := InputEventKey.new()
+		ev.physical_keycode = KB_ACTIONS[action]
+		InputMap.action_add_event(action, ev)
+
+
+func source_for(key: String) -> InputSource:
+	for s in sources:
+		if s.has_device(key):
+			return s
+	return null
+
+
+func _physics_process(delta: float) -> void:
+	_just_pressed.clear()
+	var any_bound := false
+	var live := true
+	for key in profile.bound_device_keys():
+		var s := source_for(key)
+		if s == null or not s.is_live():
+			live = false
+		else:
+			any_bound = true
+	wheel_connected = any_bound and live
+
+	if wheel_connected:
+		steering = _axis("steering", true)
+		throttle = _axis("throttle", false)
+		brake = _axis("brake", false)
+		clutch = _axis("clutch", false)
+		gear = _gear_from_buttons()
+		for name in InputProfile.BUTTON_NAMES:
+			_update_button(name, _button(name))
+		using_keyboard = false
+	else:
+		_keyboard(delta)
+		using_keyboard = true
+
+
+func pressed(name: String) -> bool:
+	return _pressed.get(name, false)
+
+
+func just_pressed(name: String) -> bool:
+	return _just_pressed.get(name, false)
+
+
+func _update_button(name: String, now: bool) -> void:
+	var was: bool = _pressed.get(name, false)
+	_pressed[name] = now
+	if now and not was:
+		_just_pressed[name] = true
+
+
+func _axis(name: String, is_steering: bool) -> float:
+	if not profile.axes.has(name):
+		return 0.0
+	var b: Dictionary = profile.axes[name]
+	var s := source_for(b["device"])
+	if s == null:
+		return 0.0
+	var raw := s.get_axis(b["device"], int(b["index"]))
+	return InputProfile.normalize_steering(raw, b) if is_steering else InputProfile.normalize_pedal(raw, b)
+
+
+func _button(name: String) -> bool:
+	if not profile.buttons.has(name):
+		return false
+	var b: Dictionary = profile.buttons[name]
+	var s := source_for(b["device"])
+	if s == null:
+		return false
+	if b.has("hat"):
+		return s.get_hat(b["device"], int(b["hat"])) == int(b["value"])
+	return s.is_button_pressed(b["device"], int(b["index"]))
+
+
+func _gear_from_buttons() -> int:
+	if _button("gear_r"):
+		return -1
+	for g in range(1, 7):
+		if _button("gear_%d" % g):
+			return g
+	return 0
+
+
+func _keyboard(delta: float) -> void:
+	var dir := Input.get_action_strength("kb_steer_right") - Input.get_action_strength("kb_steer_left")
+	if absf(dir) > 0.0:
+		_kb_steer = clampf(_kb_steer + dir * keyboard_steer_rate * delta, -1.0, 1.0)
+	else:
+		_kb_steer = move_toward(_kb_steer, 0.0, keyboard_return_rate * delta)
+	steering = _kb_steer
+	throttle = Input.get_action_strength("kb_throttle")
+	brake = Input.get_action_strength("kb_brake")
+	clutch = Input.get_action_strength("kb_clutch")
+	if Input.is_action_just_pressed("kb_gear_up"):
+		_kb_gear = mini(_kb_gear + 1, 6)
+	if Input.is_action_just_pressed("kb_gear_down"):
+		_kb_gear = maxi(_kb_gear - 1, -1)
+	gear = _kb_gear
+	for name in ["reset_car", "camera_toggle", "recenter_view", "indicator_left", "indicator_right", "menu"]:
+		_update_button(name, Input.is_action_pressed("kb_" + name))

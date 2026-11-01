@@ -16,7 +16,7 @@ func _ready() -> void:
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(box)
 	var title := Label.new()
-	title.text = "Bend Drive — input debug. Move every axis and press every button. Esc quits."
+	title.text = "Bend Drive — input debug. Move every axis and press every button. Esc returns to the menu."
 	box.add_child(title)
 	_local_label = Label.new()
 	box.add_child(_local_label)
@@ -37,7 +37,7 @@ func _process(_delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		get_tree().quit()
+		get_tree().change_scene_to_file("res://scenes/menu.tscn")
 
 
 func _local_text() -> String:

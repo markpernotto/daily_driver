@@ -1,0 +1,19 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/input/driver_input.gd" id="1_di"]
+[ext_resource type="Script" path="res://scripts/input/relay_source.gd" id="2_rs"]
+[ext_resource type="Script" path="res://scripts/input/relay_client.gd" id="3_rc"]
+[ext_resource type="Script" path="res://scripts/input/local_joypad_source.gd" id="4_lj"]
+
+[node name="DriverInput" type="Node"]
+script = ExtResource("1_di")
+
+[node name="RelaySource" type="Node" parent="."]
+script = ExtResource("2_rs")
+client_path = NodePath("RelayClient")
+
+[node name="RelayClient" type="Node" parent="RelaySource"]
+script = ExtResource("3_rc")
+
+[node name="LocalJoypadSource" type="Node" parent="."]
+script = ExtResource("4_lj")
