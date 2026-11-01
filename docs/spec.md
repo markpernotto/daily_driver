@@ -204,6 +204,39 @@ bend-drive/
    lesson set. Done when a scripted lap through two Bend roundabouts scores correctly for a
    clean run and flags a deliberately bad one.
 7. **Polish.** Buildings, force feedback, minimap, engine sound, AI traffic for yield practice.
+8. **Co-pilot and hazards (future).** Mac-side companion using the Claude API over the rules
+   event stream; scripted hazard scenarios for defensive driving. See the section above.
+
+## Input inventory (what the game actually consumes)
+
+The relay forwards every raw axis and button because it is deliberately dumb and the cost is
+about 100 bytes per packet. The game uses only what the calibration profile binds:
+
+| Need | Count | Source |
+| --- | --- | --- |
+| Steering, throttle, brake, clutch | 4 axes | T248 (of its 11) |
+| Gears 1–6 and R | 7 buttons | TH8A (of its 10) |
+| Indicator L/R, recenter, reset car, camera toggle | 5 buttons | T248 (of its 26) |
+| Menu navigation | 1 hat (D-pad) | T248 |
+
+Everything else is ignored. After the first calibration the relay can optionally be told which
+indices to send (`[devices] axes = [...]` in `relay/config.toml`), but that is a bandwidth
+nicety, not a requirement. Godot's 10-axis cap only matters for the macOS build reading the
+wheel directly, and only if one of the four needed axes happens to be index 10.
+
+## Future: AI co-pilot and simulated hazards (not scheduled)
+
+Mark's direction: a real-time co-pilot giving feedback, and simulated situations that teach
+defensive driving. Design implications to honor now, cheaply:
+
+- The rules module emits structured events (time, position, speed, rule id, severity, context
+  such as "roundabout entry, vehicle approaching from left"). That event stream is the
+  co-pilot's input; keep it clean JSON over the session log and the relay link.
+- The Quest never calls an LLM. A Mac-side companion beside the relay receives events over the
+  same UDP link, calls the Claude API, and returns short spoken feedback (TTS audio or text) to
+  the headset. Latency budget: a few seconds, so feedback is "after the roundabout", not mid-turn.
+- Hazard scenarios (car pulling out, pedestrian at a crossing, stopped vehicle around a bend)
+  are data files triggered by position on the road graph, built on the AI-traffic phase.
 
 ## Open questions
 
@@ -213,7 +246,9 @@ bend-drive/
 - [ ] Force feedback: must-have or nice-to-have?
 - [ ] Map extent beyond city limits (Sunriver, Tumalo, Mt. Bachelor)?
 - [ ] Private or open source? Affects ODbL share-alike on distributed derived data.
-- [ ] What does "Facet Build" refer to, and what conventions from it should this project follow?
+- [x] Facet Build, LLC is Mark's company; projects ship under it (facet.build, Facet Puzzles).
+      Sibling repos in ~/Code keep a CLAUDE.md as a living knowledge base with a "decisions
+      already made" section. Facet Puzzles is MIT © Facet Build, LLC; license here still open.
 - [ ] Driver education: is an instructor view or exported session report needed?
 
 ## Risks

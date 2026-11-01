@@ -46,6 +46,15 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   and a button bitfield. The game drops out-of-order seq and brakes to a stop after 250 ms
   without a packet.
 
+## Decisions already made (don't relitigate without asking Mark)
+- Rules enforcement is a goal; the sim is a teaching tool first (roundabouts, driver ed).
+- The relay stays dumb and forwards all raw inputs; the game binds only the ~4 axes, ~12 buttons
+  and 1 hat it needs (table in `docs/spec.md`, "Input inventory").
+- Future co-pilot runs on the Mac, not the Quest, fed by the rules event stream. Keep events
+  structured JSON so that stays possible.
+- This is a Facet Build, LLC project (Mark's company). Sibling repos in `~/Code` use CLAUDE.md
+  as a living knowledge base; keep this file current the same way.
+
 ## Hardware (confirmed in Phase 0 notes)
 - Thrustmaster T248 (Xbox/PC): macOS HID "Thrustmaster Advance Racer" 044f:b696,
   11 axes, 26 buttons, no standard mapping. Pedals wired to the base.
