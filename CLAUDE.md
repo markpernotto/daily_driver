@@ -23,7 +23,8 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
 - `pipeline/` Python 3.12 (uv). OSM + DEM → tiled `.glb` + `tiles.json` into `game/world/tiles/`.
 - `relay/` Python 3.12 (uv) + PySDL2. Reads wheel/pedals/shifter HID on the Mac, streams raw
   state over UDP at ≥250 Hz to the Quest. Dumb by design: no calibration here.
-- `game/` Godot 4.7.2 project (`/Applications/Godot.app/Contents/MacOS/Godot`) (`scripts/{input,vehicle,world,xr,rules}/`). Mobile renderer. Physics at 90 Hz. Two export targets:
+- `game/` Godot 4.7.2 project (`/Applications/Godot.app/Contents/MacOS/Godot`). Scenes:
+  main (boot) → menu → drive_flat / calibration / input_debug; xr_smoke on the Quest. (`scripts/{input,vehicle,world,xr,rules}/`). Mobile renderer. Physics at 90 Hz. Two export targets:
   Quest (Android, OpenXR, Meta vendor plugin) and macOS (flat-screen, reads wheel directly).
 - `docs/` spec, protocol, setup notes.
 
@@ -35,6 +36,17 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   `Godot --headless --path game --quit-after 60 -- --debug-input`. Relay decoder e2e:
   `uv run relay --fake` in `relay/`, then `Godot --headless --path game -s tests/relay_smoke.gd`.
 - `xr/openxr/enabled.macos=false` keeps the Mac build flat and quiet; the Quest build has XR on.
+- Claude's sandboxed shell cannot open HID devices (IOKit kIOReturnNotPermitted). Anything that
+  reads the real wheel (`relay --list/--capture/--haptic-test`, the Godot debug scene) is run by
+  Mark in a terminal; Claude works against `uv run relay --fake` and the headless tests.
+- VehicleBody3D applies positive engine_force along the body's +Z. Our car's nose is -Z, so
+  CarController negates engine force and wheel rpm. Don't "fix" the sign back.
+- Headless tests: `tests/relay_smoke.gd`, `tests/input_profile_test.gd` (both need
+  `relay --fake` running), `tests/drive_test.gd` (standalone). Run with
+  `Godot --headless --path game -s tests/<name>.gd`.
+- Android toolchain: SDK at /opt/homebrew/share/android-commandlinetools, JDK at
+  /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home (set in editor settings),
+  Gradle template in game/android/build, vendors plugin 5.1.0 in game/addons.
 - Coordinate system: WGS84 → UTM 10N (EPSG:32610). Godot: UTM east → +X, UTM north → −Z,
   elevation → +Y. Origin and base elevation in `pipeline/config.yaml`.
 - Small commits per working step. Each phase ends with a note in `CHANGELOG.md`.

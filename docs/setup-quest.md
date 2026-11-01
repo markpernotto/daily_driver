@@ -8,17 +8,22 @@ Everything happens on the Mac. No Windows, no PC VR.
 - Editor → Manage Export Templates → download for your Godot version.
 
 ## 2. Android toolchain (for Quest exports)
-- `brew install --cask temurin@17` (OpenJDK 17) and `brew install --cask android-commandlinetools`.
+- `brew install openjdk@17` (the formula; the Temurin cask needs an admin install) and
+  `brew install --cask android-commandlinetools`. JDK home:
+  `/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home`.
 - `sdkmanager "platform-tools" "build-tools;34.0.0" "platforms;android-34" "cmdline-tools;latest"`
 - `adb devices` must list the Quest. Enable Developer Mode in the Meta Horizon app, then accept
   the USB debugging prompt in the headset. For wireless deploys: `adb tcpip 5555` then
   `adb connect <quest-ip>:5555`.
 
+Already done on Mark's Mac on 2026-11-01: SDK packages, editor settings paths, export templates
+4.7.2, and the Gradle build template under `game/android/build` (`.build_version` 4.7.2.stable).
+
 ## 3. Godot OpenXR Vendors plugin (Meta)
 - Download the release matching your Godot minor version from
   https://github.com/GodotVR/godot_openxr_vendors/releases and unzip into `game/addons/`
-  so that `game/addons/godotopenxrvendors/` exists (gitignored; pin the version here).
-- Project → Project Settings → Plugins → enable "Godot OpenXR Vendors".
+  so that `game/addons/godotopenxrvendors/` exists (gitignored). Installed: **5.1.0-stable**
+  (requires Godot 4.6+). It is a GDExtension with no plugin.cfg; nothing to enable in Plugins.
 
 ## 4. Export presets
 Create two presets in Project → Export (they are saved to `game/export_presets.cfg`).
