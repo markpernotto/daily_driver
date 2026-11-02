@@ -94,7 +94,10 @@ func _physics_process(delta: float) -> void:
 		clutch = _axis("clutch", false)
 		gear = _gear_from_buttons()
 		for name in InputProfile.BUTTON_NAMES:
-			_update_button(name, _button(name))
+			# Keyboard keys for the same actions stay live (Esc, R, V) so a flat-screen session
+			# is never stuck when a wheel button is unbound.
+			var kb := KB_ACTIONS.has("kb_" + name) and Input.is_action_pressed("kb_" + name)
+			_update_button(name, _button(name) or kb)
 		using_keyboard = false
 	else:
 		_keyboard(delta)

@@ -16,6 +16,9 @@ var _target: Node3D
 var _loaded: Dictionary = {}   # "x_z" → Node3D
 var _available: Dictionary = {} # "x_z" → {x, z}
 var _pending: Array[String] = []
+## Road graph edges bucketed by cell so nearest-road lookups touch a handful of edges.
+const GRID_CELL_M := 250.0
+var _edge_cells: Dictionary = {}  # "cx_cz" → PackedInt32Array of edge indices
 
 
 func _ready() -> void:
@@ -31,7 +34,101 @@ func _ready() -> void:
 	tile_size = float(meta.get("tile_size_m", 500.0))
 	for t: Dictionary in meta.get("tiles", []):
 		_available["%d_%d" % [int(t["x"]), int(t["z"])]] = t
+	_index_edges()
 	print("TileWorld: %d tiles available, %s" % [_available.size(), meta.get("attribution", "")])
+
+
+func _index_edges() -> void:
+	var edges: Array = meta.get("graph", {}).get("edges", [])
+	for i in edges.size():
+		var pts: Array = edges[i]["points"]
+		for j in range(pts.size() - 1):
+			var a := Vector3(pts[j][0], pts[j][1], pts[j][2])
+			var b := Vector3(pts[j + 1][0], pts[j + 1][1], pts[j + 1][2])
+			var steps := maxi(1, ceili(a.distance_to(b) / (GRID_CELL_M * 0.5)))
+			for k in steps + 1:
+				var q := a.lerp(b, float(k) / steps)
+				var key := "%d_%d" % [floori(q.x / GRID_CELL_M), floori(q.z / GRID_CELL_M)]
+				if not _edge_cells.has(key):
+					_edge_cells[key] = PackedInt32Array()
+				var cell: PackedInt32Array = _edge_cells[key]
+				if cell.is_empty() or cell[cell.size() - 1] != i:
+					cell.append(i)
+					_edge_cells[key] = cell
+
+
+## Nearest road graph edge to a world position. Returns {} when the city has no graph, else
+## {edge: Dictionary, point: Vector3, dir: Vector3 (along the edge), distance: float}.
+func nearest_edge(from: Vector3) -> Dictionary:
+	var edges: Array = meta.get("graph", {}).get("edges", [])
+	if edges.is_empty():
+		return {}
+	var cx := floori(from.x / GRID_CELL_M)
+	var cz := floori(from.z / GRID_CELL_M)
+	var best := {}
+	var best_d := INF
+	var seen: Dictionary = {}
+	for ring in 3:
+		for dx in range(-ring, ring + 1):
+			for dz in range(-ring, ring + 1):
+				if maxi(absi(dx), absi(dz)) != ring:
+					continue
+				for i in _edge_cells.get("%d_%d" % [cx + dx, cz + dz], PackedInt32Array()):
+					if seen.has(i):
+						continue
+					seen[i] = true
+					var hit := _nearest_on_edge(edges[i], from)
+					if hit["distance"] < best_d:
+						best_d = hit["distance"]
+						best = hit
+		# A ring fully enclosing the point: nothing in an outer ring can be nearer than
+		# the remaining margin to the ring's edge, so stop once a hit is inside that margin.
+		if not best.is_empty() and best_d < GRID_CELL_M * ring:
+			break
+	if best.is_empty():
+		for e: Dictionary in edges:
+			var hit := _nearest_on_edge(e, from)
+			if hit["distance"] < best_d:
+				best_d = hit["distance"]
+				best = hit
+	return best
+
+
+func _nearest_on_edge(e: Dictionary, from: Vector3) -> Dictionary:
+	var pts: Array = e["points"]
+	var best_d := INF
+	var best_q := from
+	var best_dir := Vector3.FORWARD
+	for i in range(pts.size() - 1):
+		var a := Vector3(pts[i][0], pts[i][1], pts[i][2])
+		var b := Vector3(pts[i + 1][0], pts[i + 1][1], pts[i + 1][2])
+		var ab := b - a
+		var t := clampf((from - a).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
+		var q := a + ab * t
+		var d := from.distance_squared_to(q)
+		if d < best_d:
+			best_d = d
+			best_q = q
+			best_dir = ab.normalized()
+	return {"edge": e, "point": best_q, "dir": best_dir, "distance": sqrt(best_d)}
+
+
+## "Wall Street · 25 mph" for the road nearest a position; "" off the network.
+func road_label(from: Vector3) -> String:
+	var hit := nearest_edge(from)
+	if hit.is_empty():
+		return ""
+	var e: Dictionary = hit["edge"]
+	var name := str(e.get("name", ""))
+	if name == "":
+		name = str(e.get("highway", "road")).replace("_", " ")
+	var limit_mph := roundi(float(e.get("maxspeed_mps", 0.0)) * 2.23694)
+	var label := "%s  limit %d mph" % [name, limit_mph]
+	if e.get("roundabout", false):
+		label += "  roundabout"
+	if int(e.get("oneway", 0)) != 0:
+		label += "  one way"
+	return label
 
 
 func tiles_dir() -> String:
@@ -117,28 +214,20 @@ func _load_tile(key: String) -> void:
 	node.name = "tile_" + key
 	add_child(node)
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
+		# Painted lines are a centimeter above the road and only need to be seen.
+		if mi.name.begins_with("markings"):
+			continue
 		(mi as MeshInstance3D).create_trimesh_collision()
 	_loaded[key] = node
 
 
-## Nearest road graph point to a world position, for reset-to-road. Linear scan is fine
-## for v1 (a few thousand edges); replace with a grid when it shows up in profiling.
+## Nearest road graph point to a world position, facing along the road the way the target
+## is already facing, for reset-to-road.
 func nearest_road_transform(from: Vector3) -> Transform3D:
-	var best_d := INF
-	var best := Transform3D(Basis.IDENTITY, from)
-	for e: Dictionary in meta.get("graph", {}).get("edges", []):
-		var pts: Array = e["points"]
-		for i in range(pts.size() - 1):
-			var a := Vector3(pts[i][0], pts[i][1], pts[i][2])
-			var b := Vector3(pts[i + 1][0], pts[i + 1][1], pts[i + 1][2])
-			var ab := b - a
-			var t := clampf((from - a).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
-			var q := a + ab * t
-			var d := from.distance_squared_to(q)
-			if d < best_d:
-				best_d = d
-				var dir := ab.normalized()
-				if dir.dot(-(_target.global_transform.basis.z)) < 0.0:
-					dir = -dir
-				best = Transform3D(Basis.looking_at(dir, Vector3.UP), q + Vector3.UP * 0.6)
-	return best
+	var hit := nearest_edge(from)
+	if hit.is_empty():
+		return Transform3D(Basis.IDENTITY, from)
+	var dir: Vector3 = hit["dir"]
+	if _target != null and dir.dot(-(_target.global_transform.basis.z)) < 0.0:
+		dir = -dir
+	return Transform3D(Basis.looking_at(dir, Vector3.UP), hit["point"] + Vector3.UP * 0.6)
