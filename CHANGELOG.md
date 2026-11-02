@@ -220,3 +220,12 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   stopping in its lane makes it stop (tested: closest approach 3.2 m). A car that has not
   moved for 20 s with no red ahead is removed and respawned elsewhere (the "parked in the
   middle of the road" case was a path dead end or a junction claim deadlock).
+
+## Lidar terrain for Bend (2026-11-02)
+
+- The National Map has no 1 m DEM for Bend, but its Original Product Resolution lidar
+  (OR_Western_D23, 2026 edition, 0.5 m, 434 GeoTIFF tiles of 750 m, 2.4 GB) covers the
+  whole bbox. The pipeline now pages the product listing, downloads in parallel, strips
+  the compound CRS, and mosaics at `terrain.mosaic_res_m` (Bend 2.5 m) with averaging.
+  Bend's mesh spacing is 5 m (20k triangles per tile of terrain). Mark's cap: keep the
+  map under 10 GB. `--spacing 10` builds a lighter set for the Quest.

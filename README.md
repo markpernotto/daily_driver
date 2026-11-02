@@ -93,9 +93,14 @@ uv run pipeline --city bend build --flat   # roads on a flat plane
 ```
 
 Each city is one file in `pipeline/cities/`: its map projection, center, bounding box,
-state speed-limit defaults, spawn street and units. Copy `bend.yaml`, change those, and
-run the build. Map data is cached under `data/raw/`; generated tiles land in
-`game/world/tiles/<city>/` and are not committed.
+state speed-limit defaults, spawn street, units and terrain detail. Copy `bend.yaml`,
+change those, and run the build. Map data is cached under `data/raw/`; generated tiles
+land in `game/world/tiles/<city>/` and are not committed.
+
+Terrain detail is two numbers in the city file: which USGS elevation product to fetch
+(Bend uses the 0.5 m lidar tiles, 2.4 GB; the 10 m product is about 400 MB per cell and
+the default for new cities) and the mesh spacing the game draws (Bend 5 m; `--spacing 10`
+on the build command makes a lighter set for the Quest).
 
 ## Developer setup (macOS, Apple silicon)
 

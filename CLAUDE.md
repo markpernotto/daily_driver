@@ -31,8 +31,12 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   Terrain: `terrain.py` Heightfield is the single source of heights (DEM resampled to the
   tile-aligned 10 m grid, triangle interpolation identical to the mesh); roads sample it,
   then `carve` grades the grid under them. Keep roads and terrain on that one grid or
-  they drift apart on slopes. DEM cells cache in `data/raw/dem/`, the cropped mosaic in
-  `data/build/<city>/dem_mosaic.tif` (delete it to re-crop after a bbox change).
+  they drift apart on slopes. DEM files cache in `data/raw/dem/`, the cropped mosaic in
+  `data/build/<city>/dem_mosaic_<hash>.tif` keyed by dataset list and `mosaic_res_m`
+  (delete it to re-crop after a bbox change). Bend: USGS OPR lidar (0.5 m, 434 tiles,
+  2.4 GB, EPSG 6339 compound CRS stripped to horizontal) mosaicked at 2.5 m, mesh 5 m.
+  1 m DEM and 1/9 arc-second products have no GeoTIFF coverage for Bend. Other cities
+  default to 1/3 arc-second at 10 m. `--spacing` overrides the mesh for a Quest build.
   `uv run pipeline --city <id> build [--flat]`.
 - `relay/` Python 3.12 (uv) + PySDL2. Reads wheel/pedals/shifter HID on the Mac, streams raw
   state over UDP at ≥250 Hz to the Quest. Dumb by design: no calibration here.
