@@ -73,3 +73,18 @@ Still to do for Phase 0 (needs the rig and the headset): record real T248/TH8A a
 indices, Quest export with the OpenXR Vendors plugin, latency check, direct USB-C retest.
 
 Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
+
+## First drive feedback (2026-11-02, between Phase 2 and 3)
+
+- Mark's first wheel session: the car sat in neutral (automatic mode needs the shifter in a
+  gear), Esc and R were dead while the wheel was connected, and leaving a road ribbon meant
+  falling forever because flat builds had no ground.
+- `play.sh` starts the relay, launches the game and stops the relay when the window closes.
+- Keyboard keys for menu, reset, camera and indicators stay live alongside the wheel.
+- HUD: "IN NEUTRAL: SHIFT INTO GEAR" hint, current road name with its speed limit, one-way
+  and roundabout flags.
+- Pipeline: yellow center lines, white lane dividers and edge lines broken at junctions;
+  flat builds get a ground quad per tile; glb materials color asphalt, paint and ground;
+  `tiles.json` carries `flat`. Rebuilt Bend (1000 tiles) and Shreveport.
+- City drive: 30 m fall below the nearest road snaps the car back to it; heading-up minimap
+  in the bottom-left corner (second orthographic camera, marker on render layer 2).

@@ -23,6 +23,10 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
 - `pipeline/` Python 3.12 (uv). OSM + DEM → tiled `.glb` + `tiles.json` into
   `game/world/tiles/<city>/`. Shared tunables in `config.yaml`; per-city CRS, origin, bbox,
   state speed defaults and spawn street in `cities/<id>.yaml` (bend, shreveport).
+  Each tile glb has nodes `roads`, `markings_center`, `markings_lane`, `terrain` (a flat
+  quad in `--flat` builds) with glb materials; `tiles.json` says `flat`. TileWorld skips
+  collision on `markings*`. OSM buildings/trees are not fetched yet (`buildings.enabled`
+  is a stub in `config.yaml`).
   `uv run pipeline --city <id> build [--flat]`.
 - `relay/` Python 3.12 (uv) + PySDL2. Reads wheel/pedals/shifter HID on the Mac, streams raw
   state over UDP at ≥250 Hz to the Quest. Dumb by design: no calibration here.
