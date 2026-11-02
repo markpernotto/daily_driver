@@ -87,7 +87,7 @@ def build_roads(
     }
     # Pass 2: profiles. Meshes wait until the ground is graded so ribbon edges can follow it.
     pending = []
-    carve_xz, carve_h, carve_r = [], [], []
+    carve_xz, carve_h, carve_r, carve_inner = [], [], [], []
     for w in osm.ways:
         pts = np.array([[osm.nodes[n].lat, osm.nodes[n].lon] for n in w.node_ids if n in osm.nodes])
         if len(pts) < 2:
@@ -105,6 +105,7 @@ def build_roads(
                 carve_xz.append(fine[:, [0, 2]])
                 carve_h.append(fine[:, 1])
                 carve_r.append(np.full(len(fine), width / 2.0 + float(tc["carve_margin_m"])))
+                carve_inner.append(np.full(len(fine), width / 2.0 + 0.5))
         else:
             h = np.full(len(dense), frame.base_elevation)
         lift = class_lift_m(w, rc)
@@ -138,6 +139,7 @@ def build_roads(
             np.concatenate(carve_h),
             np.concatenate(carve_r),
             float(tc["carve_below_m"]),
+            np.concatenate(carve_inner),
         )
     # Pass 3: ribbons and paint.
     for w, xyz, width, lift, junctions in pending:
@@ -282,7 +284,17 @@ def write_tiles(
         "trunks": colors["trunk"],
         "canopy": colors["canopy"],
     }
-    two_sided = {"curbs", "buildings", "trunks", "canopy"}
+    # Roads and paint too: a ribbon folds over at a tight bend and its flipped triangles
+    # would otherwise vanish from the driver's low viewpoint.
+    two_sided = {
+        "roads",
+        "markings_center",
+        "markings_lane",
+        "curbs",
+        "buildings",
+        "trunks",
+        "canopy",
+    }
     tiled = {name: split_faces_by_tile(*mesh, size) for name, mesh in layers.items()}
     keys: set[TileKey] = set()
     for t in tiled.values():

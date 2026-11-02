@@ -113,15 +113,29 @@ class Heightfield:
         upper = h11 + (1 - u) * (h10 - h11) + (1 - v) * (h01 - h11)
         return np.where(u + v <= 1.0, lower, upper)
 
-    def carve(self, xz: np.ndarray, heights: np.ndarray, radius: np.ndarray, below: float) -> None:
-        """Grade the grid to the road: every vertex within `radius` of a road sample takes the
-        height of its nearest sample, minus `below`. Nearest sample wins where roads overlap."""
+    def carve(
+        self,
+        xz: np.ndarray,
+        heights: np.ndarray,
+        radius: np.ndarray,
+        below: float,
+        inner_radius: np.ndarray | None = None,
+    ) -> None:
+        """Grade the grid to the roads. Two passes: a vertex under a road ribbon (within
+        inner_radius of a sample) takes the LOWEST such road's height minus `below`, so no
+        ground pokes through where a steep side street meets a main road; a vertex only in
+        the margin band (inner_radius..radius) takes its nearest sample's height."""
         xz = np.asarray(xz, dtype=np.float64)
         heights = np.asarray(heights, dtype=np.float64)
         radius = np.broadcast_to(np.asarray(radius, dtype=np.float64), (len(xz),))
+        if inner_radius is None:
+            inner_radius = radius
+        inner_radius = np.broadcast_to(np.asarray(inner_radius, dtype=np.float64), (len(xz),))
         if len(xz) == 0:
             return
+        covered = np.full(self.h.shape, np.inf)
         best = np.full(self.h.shape, np.inf)
+        nearest_h = np.zeros(self.h.shape)
         reach = int(np.ceil(radius.max() / self.spacing))
         cc = np.round((xz[:, 0] - self.min_x) / self.spacing).astype(int)
         rc = np.round((xz[:, 1] - self.min_z) / self.spacing).astype(int)
@@ -136,10 +150,17 @@ class Heightfield:
                 ok &= d <= radius
                 if not ok.any():
                     continue
-                ri, ci, di = r[ok], c[ok], d[ok]
+                ri, ci, di, hi = r[ok], c[ok], d[ok], heights[ok]
+                under = di <= inner_radius[ok]
+                if under.any():
+                    np.minimum.at(covered, (ri[under], ci[under]), hi[under])
                 np.minimum.at(best, (ri, ci), di)
                 win = di <= best[ri, ci]
-                self.h[ri[win], ci[win]] = heights[ok][win] - below
+                nearest_h[ri[win], ci[win]] = hi[win]
+        is_covered = np.isfinite(covered)
+        in_margin = np.isfinite(best) & ~is_covered
+        self.h[is_covered] = covered[is_covered] - below
+        self.h[in_margin] = nearest_h[in_margin] - below
 
     def covers_tile(self, min_x: float, min_z: float, size: float) -> bool:
         n = int(round(size / self.spacing)) + 1

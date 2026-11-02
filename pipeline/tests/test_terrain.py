@@ -43,3 +43,17 @@ def test_carve_grades_ground_to_road():
     # Vertices far away are untouched.
     assert np.array_equal(hf.h[:, 0], before[:, 0])
     assert np.array_equal(hf.h[:, 30], before[:, 30])
+
+
+def test_carve_lowest_road_wins_under_ribbon():
+    hf = _slope_field()
+    # Two crossing roads at different heights; the vertex at their crossing (150, 150)
+    # must take the lower one, not whichever sample happens to be nearest.
+    a = np.column_stack([np.full(21, 150.0), np.arange(21) * 10.0 + 50.0])
+    b = np.column_stack([np.arange(21) * 10.0 + 50.0, np.full(21, 150.0)])
+    xz = np.vstack([a, b])
+    h = np.concatenate([np.full(21, 1020.0), np.full(21, 1010.0)])
+    hf.carve(xz, h, np.full(42, 9.0), 0.05, np.full(42, 5.0))
+    assert abs(hf.h[15, 15] - 1009.95) < 1e-9
+    # Along road a away from the crossing: road a's height.
+    assert abs(hf.h[8, 15] - 1019.95) < 1e-9
