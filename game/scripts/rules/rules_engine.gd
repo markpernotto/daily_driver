@@ -17,6 +17,8 @@ var car: CarController
 var log: InfractionLog
 ## Optional: traffic lights to judge red-light running against.
 var signals: TrafficSignals
+## Optional: the other cars, for yielding checks.
+var traffic: TrafficManager
 var _signal_ahead: Dictionary = {}  # node id → last along-distance to the stop line
 
 var _timer := 0.0
@@ -344,6 +346,12 @@ func _check_roundabout(mph: float, now: float, pos: Vector3) -> void:
 	var rb := bool(_edge.get("roundabout", false))
 	if rb and not _in_roundabout:
 		_in_roundabout = true
+		if traffic != null and absf(mph) > config.yield_speed_mph * 0.5:
+			var entry := _shared_node(_last_edges[_last_edges.size() - 1][0], _edge_index) if not _last_edges.is_empty() else -1
+			var entry_pos: Vector3 = world.meta["graph"]["nodes"].get(str(entry), null) if entry >= 0 else null
+			if entry_pos != null and traffic.roundabout_cars_near(Vector3(entry_pos[0], entry_pos[1], entry_pos[2]), traffic.config.roundabout_gap_m) > 0:
+				_emit("yield_traffic", "major", "DID NOT YIELD TO TRAFFIC IN THE ROUNDABOUT",
+					{"gap_m": traffic.config.roundabout_gap_m}, now, pos)
 		if absf(mph) > config.roundabout_entry_mph:
 			_emit("roundabout_speed", "minor", "TOO FAST INTO THE ROUNDABOUT (%d mph)" % int(absf(mph)),
 				{"entry_mph": config.roundabout_entry_mph}, now, pos)

@@ -191,3 +191,26 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   is now 1.6 m and the seat looks over it. Body box starts at the cab front.
 - Map picker replaced the address prompts; free drive is the default; Esc resume fixed
   (consumed press re-opened the menu); G moves the car to a map pick while driving.
+
+## Phase 7 start: traffic (2026-11-02)
+
+- `TrafficManager` and `TrafficCar` (`game/scripts/traffic/`): scripted, offline cars on
+  the road graph. Each follows its lane (right side, a quarter width out on two-way
+  roads), picks turns favouring straight-on and respecting one-way and turn
+  restrictions, stops for red (goes on yellow only when it can clear the line before
+  red), serves stop signs with a 1 s stop and yields, waits for a gap before entering a
+  roundabout, takes turns at uncontrolled junctions one street at a time, and keeps a
+  headway to the car or player ahead. Blinkers before turns. Spawn ring 130 to 450 m
+  around the player, despawn at 650 m. Presets cycled with T: off / light, careful (10)
+  / normal (24, 15% erratic) / heavy, some erratic (45, 35%). Erratic drivers speed,
+  tailgate, roll stops, run fresh reds, skip signals, wander and brake-check.
+  `resources/traffic.tres`.
+- Rule `yield_traffic` ($265, spoken): entering a roundabout with a car inside within
+  22 m of the entry.
+- `tests/traffic_test.gd`: 10 careful cars for 25 s, all on the road, no overlaps, no red
+  crossings. No language model anywhere; "AI" in conversation meant computer-driven.
+- Trucks: the body is now three sections (hood to cab front, cab floor to the hood line,
+  rear at bed height), so the dump truck has a 1.8 m hood at 1.9 m ahead of a cab whose
+  seat is at 2.5 m, and the semi a 1.4 m hood at 1.6 m.
+- Terrain: sloped embankments and cuttings (1:2, max 40 m) instead of terraces; bridges
+  get a 1 m deck with side faces and 1.1 m railings.

@@ -66,16 +66,16 @@ func _apply_geometry() -> void:
 		m.bottom_radius = spec.wheel_radius_m
 		m.height = spec.wheel_radius_m * 0.7
 		mi.position = Vector3(0.0, spec.wheel_visual_lift_m(), 0.0)
-	# Body = the part behind the cab front (sedan trunk and doors, truck bed) at body_top_m.
-	# The front section (hood) is built in _build_trim from hood_top(), which for a truck is
-	# far below the bed, so the seat looks over it.
-	var cabin_front_z := spec.cabin_center_z_m - spec.cabin_length_m * 0.5
-	var body_len := spec.length_m * 0.5 - cabin_front_z
+	# Three sections along the length: hood (nose to cab front, built in _build_trim),
+	# cab floor (under the cabin, up to hood_top), and the rear at body_top_m (a sedan's
+	# trunk, a truck's bed). Body = the rear section.
+	var cabin_rear_z := spec.cabin_center_z_m + spec.cabin_length_m * 0.5
+	var body_len := maxf(spec.length_m * 0.5 - cabin_rear_z, 0.05)
 	var body_h := spec.body_top_m - spec.ground_clearance_m
 	var body_mid := spec.local_y(spec.ground_clearance_m + body_h * 0.5)
 	var body: MeshInstance3D = $Body
 	(body.mesh as BoxMesh).size = Vector3(spec.width_m, body_h, body_len)
-	body.position = Vector3(0.0, body_mid, cabin_front_z + body_len * 0.5)
+	body.position = Vector3(0.0, body_mid, cabin_rear_z + body_len * 0.5)
 	var cab_floor := spec.hood_top()
 	var cabin_h := spec.roof_m - cab_floor
 	var cabin: MeshInstance3D = $Cabin
@@ -120,6 +120,15 @@ func _build_trim(body_mat: StandardMaterial3D) -> void:
 	var hood_len := maxf(cabin_front_z - nose_z, 0.2)
 	var top := spec.hood_top()
 	var hood_drop := clampf(spec.hood_drop_m, 0.05, top - spec.ground_clearance_m - 0.1)
+	# Cab floor: the doors and sills under the cabin, up to the hood line.
+	var floor := MeshInstance3D.new()
+	var flb := BoxMesh.new()
+	var floor_h := top - spec.ground_clearance_m
+	flb.size = Vector3(w, floor_h, spec.cabin_length_m)
+	floor.mesh = flb
+	floor.material_override = body_mat
+	floor.position = Vector3(0.0, spec.local_y(spec.ground_clearance_m + floor_h * 0.5), spec.cabin_center_z_m)
+	trim.add_child(floor)
 	# Front box under the wedge.
 	var front := MeshInstance3D.new()
 	var fb := BoxMesh.new()

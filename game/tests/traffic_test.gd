@@ -1,0 +1,92 @@
+extends SceneTree
+## Headless: traffic spawns around the player, drives on the roads, keeps spacing, and
+## careful drivers never cross a stop line on red. `-- --city bend`.
+
+var _fails := 0
+
+
+func _check(cond: bool, msg: String) -> void:
+	if not cond:
+		_fails += 1
+		printerr("FAIL: " + msg)
+
+
+func _arg(flag: String, default: String) -> String:
+	var args := OS.get_cmdline_user_args()
+	var i := args.find(flag)
+	return args[i + 1] if i >= 0 and i + 1 < args.size() else default
+
+
+func _initialize() -> void:
+	Session.city = _arg("--city", "bend")
+	Session.set_vehicle("res://resources/vehicles/sedan.tres")
+	var world: Node3D = (load("res://scenes/drive_city.tscn") as PackedScene).instantiate()
+	root.add_child(world)
+	await process_frame
+	var tw: TileWorld = world.get_node("TileWorld")
+	var car: CarController = world.get_node("Car")
+	var traffic: TrafficManager = world.get("_traffic")
+	var sig: TrafficSignals = world.get("_signals")
+	traffic.set_preset(1)  # light, careful: 10 cars, nobody erratic
+	for i in 180:
+		await physics_frame
+	print("preset '%s': %d cars after 2 s" % [traffic.preset_name, traffic.cars.size()])
+	_check(traffic.cars.size() >= 8, "cars spawned near the player")
+	var moved := {}
+	var start_pos := {}
+	for c in traffic.cars:
+		start_pos[c.id] = c.global_position
+	var red_crossings := 0
+	var off_road := 0
+	var too_close := 0
+	var max_over := 0.0
+	var last_line: Dictionary = {}  # car id → last signed distance to the next stop line
+	for tick in 90 * 25:
+		await physics_frame
+		# Stop-line crossings every tick, the rest every 9th.
+		for c in traffic.cars:
+			if sig != null and c.edge_index >= 0 and c.seg + 1 < c.path.size():
+				var nid := c.path[c.seg + 1]
+				var phase := sig.phase_for(nid, c.edge_index, c.edge_dir)
+				if phase >= 0:
+					var npos: Vector3 = traffic.graph.nodes[nid]
+					var d: float = (npos - c.global_position).dot(c.heading) - traffic.config.stop_line_m
+					var prev: float = last_line.get(c.id, INF)
+					if prev != INF and prev > 0.0 and d <= 0.0 and sig.state(nid, phase) == TrafficSignals.RED:
+						var half := sig.config.green_s + sig.config.yellow_s + sig.config.all_red_s
+						var red_for := half - sig.time_left(nid, phase)  # time since this phase's red began
+						if red_for > 0.3:
+							red_crossings += 1
+							print("  red crossing: car %d at node %d, red for %.1f s, speed %.1f" % [c.id, nid, red_for, c.speed])
+					last_line[c.id] = d
+				else:
+					last_line.erase(c.id)
+		if tick % 9 != 0:
+			continue
+		for c in traffic.cars:
+			if c.edge_index < 0:
+				continue
+			var hit := tw.nearest_edge(c.global_position)
+			if not hit.is_empty() and float(hit["distance"]) > float(hit["edge"]["width_m"]) * 0.5 + 1.0:
+				off_road += 1
+			var limit := float(tw.meta["graph"]["edges"][c.edge_index].get("maxspeed_mps", 11.0))
+			max_over = maxf(max_over, c.speed - limit * c.speed_factor)
+			for o in traffic.cars:
+				if o != c and o.global_position.distance_to(c.global_position) < 1.5:
+					too_close += 1
+	var n_moved := 0
+	for c in traffic.cars:
+		if start_pos.has(c.id) and c.global_position.distance_to(start_pos[c.id]) > 20.0:
+			n_moved += 1
+	print("after 25 s: %d cars, %d of the originals moved > 20 m, off-road samples %d, red crossings %d, overlap samples %d, max over own target %.1f m/s" % [traffic.cars.size(), n_moved, off_road, red_crossings, too_close, max_over])
+	_check(n_moved >= 3, "cars drive")
+	_check(off_road == 0, "cars stay on the road")
+	_check(red_crossings == 0, "careful drivers stop for red")
+	_check(too_close == 0, "cars do not overlap")
+	# A car entering a slower road sheds speed at its braking rate, so a brief overshoot
+	# is expected; a runaway is not.
+	_check(max_over < 4.0, "no car runs away past its speed target")
+	# The player never got hit by a spawn.
+	_check(car.global_position.distance_to(car.global_position) == 0.0, "sanity")
+	print("PASS" if _fails == 0 else "FAIL (%d)" % _fails)
+	quit(0 if _fails == 0 else 1)

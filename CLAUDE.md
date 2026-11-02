@@ -72,6 +72,12 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   per kg and sag is g/(4k); the wheel ray scales by (rest+r)/(rest+2r), so rest height comes
   from `CarSpec.hub_height_m()`, not rest+radius. Spawn with `reset_to`, never with wheels
   already compressed (a 16 t truck launches).
+- Traffic (Phase 7): `scripts/traffic/traffic_manager.gd` drives `TrafficCar`
+  (AnimatableBody3D, collision layer 2) kinematically along graph node paths with lane
+  offsets; it reuses `TrafficSignals`, the stop/yield applicability rule from
+  `RulesEngine._class_rank`, and `TileWorld._edge_cells` for spawning. Presets and all
+  driving numbers in `resources/traffic.tres`. Nothing here is a language model; the game
+  stays offline.
 - Rules (Phase 6): `scripts/rules/rules_engine.gd` ticks at 10 Hz on `TileWorld.nearest_edge`,
   thresholds in `resources/rules.tres` (`RulesConfig`), events as flat JSON lines in
   `user://sessions/<stamp>_<city>.jsonl` via `InfractionLog`. Stop/yield applicability for

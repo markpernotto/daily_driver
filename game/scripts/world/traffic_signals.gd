@@ -116,6 +116,29 @@ func state(nid: int, phase: int, now_s: float = -1.0) -> int:
 	return RED
 
 
+## Seconds until this phase's current state changes.
+func time_left(nid: int, phase: int, now_s: float = -1.0) -> float:
+	if not signals.has(nid):
+		return INF
+	if now_s < 0.0:
+		now_s = Time.get_ticks_msec() / 1000.0
+	var sig: Dictionary = signals[nid]
+	if sig["axes"] == 1:
+		var t := fmod(now_s + sig["offset"], config.single_axis_red_every_s)
+		return (config.single_axis_red_s - t) if t < config.single_axis_red_s else (config.single_axis_red_every_s - t)
+	var half := config.green_s + config.yellow_s + config.all_red_s
+	var t2 := fmod(now_s + sig["offset"], 2.0 * half)
+	var in_phase := 0 if t2 < half else 1
+	var tp := t2 - in_phase * half
+	if in_phase != phase:
+		return half - tp
+	if tp < config.green_s:
+		return config.green_s - tp
+	if tp < config.green_s + config.yellow_s:
+		return config.green_s + config.yellow_s - tp
+	return half - tp
+
+
 ## Phase index for travelling edge `ei` in direction `dir` into node `nid`, or -1.
 func phase_for(nid: int, ei: int, dir: int) -> int:
 	if not signals.has(nid):

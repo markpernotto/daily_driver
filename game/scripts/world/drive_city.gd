@@ -25,6 +25,7 @@ var _voice: VoiceGuide
 var _rules: RulesEngine
 var _pause: PauseMenu
 var _signals: TrafficSignals
+var _traffic: TrafficManager
 
 
 func _ready() -> void:
@@ -74,10 +75,16 @@ func _ready() -> void:
 	_signals = TrafficSignals.new()
 	add_child(_signals)
 	_signals.setup(_world, _car, load("res://resources/signals.tres"))
+	_traffic = TrafficManager.new()
+	add_child(_traffic)
+	_traffic.setup(_world, _nav.graph, _signals, _car, load("res://resources/traffic.tres"))
 	_rules = RulesEngine.new()
 	add_child(_rules)
 	_rules.signals = _signals
+	_rules.traffic = _traffic
 	_rules.setup(_world, _car, load("res://resources/rules.tres"))
+	_hud.set("traffic_name", _traffic.preset_name)
+	_pause.traffic_name = _traffic.preset_name
 	print("signals: %d" % _signals.signals.size())
 	_rules.notice.connect(func(text: String, spoken: bool) -> void:
 		_hud.call("toast", text)
@@ -228,6 +235,11 @@ func _on_pause_key(key: int) -> void:
 			_nav.clear_destination()
 			_hud.call("toast", "Free drive")
 			_pause.hide_menu()
+		KEY_T:
+			var name := _traffic.cycle_preset()
+			_hud.set("traffic_name", name)
+			_pause.traffic_name = name
+			_pause.show_menu(_session_summary())
 		KEY_G:
 			_open_map("start")
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:

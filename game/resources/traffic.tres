@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="TrafficConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/traffic/traffic_config.gd" id="1_traffic"]
+
+[resource]
+script = ExtResource("1_traffic")
+enabled = true
+preset_index = 2

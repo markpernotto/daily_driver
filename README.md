@@ -42,6 +42,7 @@ forward gear to drive or in reverse to back up. The keyboard still works for a f
 | N | Pick a destination on the city map (X in the pause menu picks one at random) |
 | G | Pick a new starting point on the city map and move the car there |
 | F | Free drive: drop the destination and the directions |
+| T | Traffic: off, light and careful, normal, heavy with erratic drivers (in the pause menu) |
 | R | Put the car back on the nearest road |
 | V | Switch between the driver's seat and a chase view |
 
@@ -63,11 +64,11 @@ tiles. After that it starts in a few seconds.
 Built and working: the map pipeline, real elevation, buildings, trees, curbs and lane
 paint for Bend and Shreveport; five vehicle classes with their own size, seat height,
 weight and gearing; wheel, pedal and shifter input over the Mac relay; turn-by-turn
-navigation with voice.
+navigation with voice; traffic lights; rules enforcement with fines and a session log;
+other cars that obey the same rules, in four density and skill presets.
 
-Next, in order: rules enforcement with lessons (speed, stops, yields, one-way streets,
-roundabouts, with an infraction log), the Quest 3 headset build, a manual transmission
-mode with clutch, and traffic. The full plan and the acceptance test for each phase are in
+Next, in order: a roundabout lesson that scores a lap, the Quest 3 headset build, a
+manual transmission mode with clutch, and scripted hazard scenarios. The full plan and the acceptance test for each phase are in
 `docs/spec.md`; the history is in `CHANGELOG.md`.
 
 ## Parts
