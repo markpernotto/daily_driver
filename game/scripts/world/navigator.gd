@@ -18,10 +18,9 @@ signal announce(text: String)
 @export var route_lift_m: float = 1.5
 ## Turns sharper than this are announced; gentler bends are "continue".
 @export var turn_angle_deg: float = 35.0
-## Each maneuver is spoken once, this far ahead (about 400 ft); turns closer than that
-## when they first appear are spoken immediately.
-@export var announce_far_m: float = 120.0
-@export var announce_near_m: float = 0.0
+## Each maneuver is spoken twice: once this far ahead, once close.
+@export var announce_far_m: float = 250.0
+@export var announce_near_m: float = 60.0
 
 var world: TileWorld
 var car: Node3D
@@ -78,7 +77,7 @@ func pick_destination() -> void:
 			destination_pos = pos
 			_draw_destination()
 			destination_changed.emit(destination_name)
-			announce.emit("Head to %s" % destination_name)
+			announce.emit("New destination: %s, %s away" % [destination_name, Units.spoken(_cum[_cum.size() - 1], _imperial)])
 			return
 	instruction = "No reachable destination found"
 
@@ -167,6 +166,7 @@ func _process(delta: float) -> void:
 	if sqrt(best_d) > reroute_distance_m:
 		if _route_to(destination_pos):
 			instruction = "Rerouting"
+			announce.emit("Rerouting")
 		return
 	var along := _cum[best_i] + best_t * (_cum[best_i + 1] - _cum[best_i])
 	remaining_m = _cum[_cum.size() - 1] - along
