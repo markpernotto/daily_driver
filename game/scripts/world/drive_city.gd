@@ -11,6 +11,13 @@ extends Node3D
 ## Falling this far below the nearest road counts as off the map: snap back to it.
 @export var fall_reset_m: float = 30.0
 @export var road_label_interval_s: float = 0.25
+## Stuck: gas on but barely moving, or tilted past this, for stuck_hint_s shows the hint and
+## for stuck_reset_s puts the car back on the road by itself.
+@export var stuck_speed_mph: float = 2.5
+@export var stuck_tilt_up_y: float = 0.8
+@export var stuck_hint_s: float = 2.0
+@export var stuck_reset_s: float = 7.0
+var _stuck_s := 0.0
 var _label_timer: float = 0.0
 var _minimap: MiniMap
 var _nav: Navigator
@@ -91,6 +98,7 @@ func _physics_process(_delta: float) -> void:
 			_chase.current = true
 	if _car.input.just_pressed("menu"):
 		_pause.show_menu(_session_summary())
+	_watch_stuck(_delta)
 	_label_timer -= _delta
 	if _label_timer <= 0.0:
 		_label_timer = road_label_interval_s
@@ -111,6 +119,26 @@ func _physics_process(_delta: float) -> void:
 		_hud.set("instruction", _nav.instruction)
 		_hud.set("destination", _nav.destination_name)
 		_hud.set("remaining_m", _nav.remaining_m)
+
+
+func _watch_stuck(delta: float) -> void:
+	var trying := _car.input.throttle > 0.3 and _car.speed_mph() < stuck_speed_mph
+	var tilted := _car.global_transform.basis.y.y < stuck_tilt_up_y
+	if trying or tilted:
+		_stuck_s += delta
+	else:
+		_stuck_s = 0.0
+	if _stuck_s >= stuck_reset_s:
+		_stuck_s = 0.0
+		_car.reset_to(_world.nearest_road_transform(_car.global_position))
+		_hud.set("scene_notice", "")
+		_hud.call("toast", "Back on the road")
+		_voice.say("Back on the road")
+	elif _stuck_s >= stuck_hint_s:
+		var left := ceili(stuck_reset_s - _stuck_s)
+		_hud.set("scene_notice", "STUCK?  Press R or the wheel's reset button, or wait %d" % left)
+	else:
+		_hud.set("scene_notice", "")
 
 
 ## Put the car on the road nearest a typed street or address, facing along it.
