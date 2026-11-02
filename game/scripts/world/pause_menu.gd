@@ -5,6 +5,8 @@ extends CanvasLayer
 
 signal destination_typed(text: String)
 signal start_typed(text: String)
+## A key pressed while the menu is up and no text field has focus.
+signal key_pressed(keycode: int)
 
 var _panel: PanelContainer
 var _text: Label
@@ -87,15 +89,27 @@ func _on_typed(text: String) -> void:
 		_matches.text = "\n".join(names)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or not (event is InputEventKey and event.is_pressed() and not event.is_echo()):
+		return
+	var key := (event as InputEventKey).keycode
+	if _asking:
+		if key == KEY_ESCAPE:
+			key_pressed.emit(KEY_BACKSPACE)  # "back to the pause list"
+		return  # the text field owns the rest
+	key_pressed.emit(key)
+	get_viewport().set_input_as_handled()
+
+
 func show_menu(summary: String) -> void:
 	_asking = false
 	_entry.visible = false
 	_matches.text = ""
-	_text.text = "PAUSED\n\n" \
+	_text.text = "PAUSED   driving the %s\n\n" % (Session.vehicle.display_name if Session.vehicle else "?") \
 		+ "  Esc  Keep driving\n" \
 		+ "  N    New destination (street or address; Enter alone = random)\n" \
 		+ "  G    Go somewhere now (street or address)\n" \
-		+ "  V    Change vehicle (stay here)\n" \
+		+ "  1-5  Change vehicle, stay here: " + Session.vehicle_menu_line() + "\n" \
 		+ "  C    Switch camera\n" \
 		+ "  R    Put me back on the road\n" \
 		+ "  M    Main menu\n" \

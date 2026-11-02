@@ -33,9 +33,9 @@ func _ready() -> void:
 		_car.reset_to(_world.spawn_transform(_world.default_spawn()))
 	else:
 		_car.reset_to(_world.spawn_transform(_world.default_spawn()))
-	process_mode = Node.PROCESS_MODE_ALWAYS  # so Esc still works while paused
 	_pause = PauseMenu.new()
 	add_child(_pause)
+	_pause.key_pressed.connect(_on_pause_key)
 	_pause.destination_typed.connect(func(text: String) -> void:
 		if text == "":
 			_nav.pick_destination()
@@ -139,26 +139,31 @@ func _session_summary() -> String:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.is_pressed() and not event.is_echo()):
-		return
-	var key := (event as InputEventKey).keycode
-	if not get_tree().paused:
-		if key == KEY_N:
+	if get_tree().paused:
+		return  # the pause menu owns input while it is up
+	if event is InputEventKey and event.is_pressed() and not event.is_echo():
+		if (event as InputEventKey).keycode == KEY_N:
 			_pause.show_menu(_session_summary())
 			_pause.ask_destination()
-		return
-	if _pause.is_asking():
-		if key == KEY_ESCAPE:
-			_pause.show_menu(_session_summary())
-		return  # the text field has the keys
-	# Pause menu keys.
+
+
+## Keys from the pause menu. Runs while the tree is paused (signals are not paused).
+func _on_pause_key(key: int) -> void:
 	match key:
+		KEY_BACKSPACE:
+			_pause.show_menu(_session_summary())
 		KEY_ESCAPE:
 			_pause.hide_menu()
 		KEY_N:
 			_pause.ask_destination()
 		KEY_G:
 			_pause.ask_start()
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
+			if Session.choose_vehicle(key - KEY_0):
+				Session.resume_transform = _car.global_transform
+				Session.has_resume = true
+				_pause.hide_menu()
+				get_tree().reload_current_scene()
 		KEY_V:
 			Session.cycle_vehicle()
 			Session.resume_transform = _car.global_transform

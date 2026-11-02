@@ -27,7 +27,7 @@ In the menu:
 | B | Drive the selected city |
 | S | Type a street or address to start from, then drive |
 | D | Drive on a flat test plane |
-| V | Next vehicle (sedan, SUV, transit van, semi tractor, dump truck) |
+| 1 to 5 | Choose the vehicle: 1 sedan, 2 SUV, 3 transit van, 4 semi tractor, 5 dump truck (V cycles) |
 | M | Next city |
 | C | Calibrate the wheel, pedals and shifter |
 | I | Show raw input values |
@@ -38,7 +38,7 @@ forward gear to drive or in reverse to back up. The keyboard still works for a f
 
 | Key | Does |
 | --- | --- |
-| Esc | Pause menu: keep driving, new destination, go somewhere now, change vehicle where you are, switch camera, back on the road, main menu, quit |
+| Esc | Pause menu: keep driving, new destination, go somewhere now, change vehicle (1 to 5) where you are, switch camera, back on the road, main menu, quit |
 | N | Type a destination street or address (Enter alone picks one at random) |
 | R | Put the car back on the nearest road |
 | V | Switch between the driver's seat and a chase view |

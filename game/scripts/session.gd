@@ -44,6 +44,35 @@ static func set_vehicle(path: String) -> void:
 		vehicle_path = path
 
 
+## Display names in vehicle_paths order, for menus.
+static func vehicle_names() -> PackedStringArray:
+	ensure()
+	var out := PackedStringArray()
+	for path in vehicle_paths:
+		var res := load(path)
+		out.append(res.display_name if res is CarSpec else path.get_file())
+	return out
+
+
+## Pick by 1-based index (menu number keys). Returns false when out of range.
+static func choose_vehicle(index: int) -> bool:
+	ensure()
+	if index < 1 or index > vehicle_paths.size():
+		return false
+	set_vehicle(vehicle_paths[index - 1])
+	return true
+
+
+## "1 Sedan   2 SUV ..." with the current one marked.
+static func vehicle_menu_line() -> String:
+	var names := vehicle_names()
+	var parts := PackedStringArray()
+	for i in names.size():
+		var mark := "[%s]" if vehicle_paths[i] == vehicle_path else "%s"
+		parts.append("%d %s" % [i + 1, mark % names[i]])
+	return "   ".join(parts)
+
+
 static func cycle_vehicle(step: int = 1) -> void:
 	ensure()
 	if vehicle_paths.is_empty():

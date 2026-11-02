@@ -15,7 +15,7 @@ func _ready() -> void:
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(box)
 	var title := Label.new()
-	title.text = "BEND DRIVE\n\n  B  Drive the selected city\n  S  Start from a street or address, then drive\n  D  Drive (flat test plane)\n  V  Next vehicle\n  M  Next city\n  C  Calibrate wheel, pedals, shifter\n  I  Input debug\n  Esc  Quit\n"
+	title.text = "BEND DRIVE\n\n  B  Drive the selected city\n  S  Start from a street or address, then drive\n  D  Drive (flat test plane)\n  1-5  Choose vehicle   (V next)\n  M  Next city\n  C  Calibrate wheel, pedals, shifter\n  I  Input debug\n  Esc  Quit\n"
 	box.add_child(title)
 	_status = Label.new()
 	box.add_child(_status)
@@ -37,8 +37,8 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	var p := _input.profile
 	var v := Session.vehicle
-	_status.text = "vehicle: %s   city: %s\n\nprofile: %s (%d axes, %d buttons bound, %s)\n%s" % [
-		v.display_name if v != null else "(none)", Session.city_name(),
+	_status.text = "VEHICLE: %s   (%s)\nCITY: %s\n\nprofile: %s (%d axes, %d buttons bound, %s)\n%s" % [
+		v.display_name if v != null else "(none)", Session.vehicle_menu_line(), Session.city_name(),
 		ProjectSettings.globalize_path(InputProfile.PATH), p.axes.size(), p.buttons.size(),
 		"complete" if p.is_complete() else "incomplete, calibrate first",
 		"wheel: connected" if _input.wheel_connected else "wheel: not found, keyboard fallback active"]
@@ -68,6 +68,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_entry.grab_focus()
 		KEY_V:
 			Session.cycle_vehicle()
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
+			Session.choose_vehicle((event as InputEventKey).keycode - KEY_0)
 		KEY_M:
 			Session.cycle_city()
 		KEY_C:
