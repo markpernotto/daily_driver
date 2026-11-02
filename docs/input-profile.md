@@ -35,9 +35,10 @@ Normalization (done in the game, `InputProfile.gd`):
 - **Pedals**: `far` is whichever of `min`/`max` is farther from `rest`;
   `norm = clamp((raw - rest) / (far - rest), 0, 1)`, then zero below `deadzone`. This handles
   inverted pedals (rest at +1, pressed toward −1) with no separate flag.
-- **Buttons**: pressed is pressed. Gear = the single pressed gear button; none = neutral.
+- **Buttons**: pressed is pressed. Gear = the single pressed gear button; none = neutral. A gear
+  above the vehicle's top ratio behaves as top gear (7th on a 6-speed is 6th).
 
 Binding names the game understands:
 `steering throttle brake clutch` (axes);
-`gear_1 … gear_6 gear_r indicator_left indicator_right recenter_view reset_car camera_toggle
+`gear_1 … gear_7 gear_r indicator_left indicator_right recenter_view reset_car camera_toggle
 horn menu` (buttons). Unbound names are simply inactive.

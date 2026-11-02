@@ -7,7 +7,7 @@ const PATH := "user://input_profile.json"
 const VERSION := 1
 const AXIS_NAMES: Array[String] = ["steering", "throttle", "brake", "clutch"]
 const BUTTON_NAMES: Array[String] = [
-	"gear_1", "gear_2", "gear_3", "gear_4", "gear_5", "gear_6", "gear_r",
+	"gear_1", "gear_2", "gear_3", "gear_4", "gear_5", "gear_6", "gear_7", "gear_r",
 	"indicator_left", "indicator_right", "recenter_view", "reset_car", "camera_toggle",
 	"horn", "menu",
 ]

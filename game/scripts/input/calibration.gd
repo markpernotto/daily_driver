@@ -13,6 +13,7 @@ const BUTTON_STEPS := [
 	["gear_1", "Shift into 1st and hold it."], ["gear_2", "Shift into 2nd and hold it."],
 	["gear_3", "Shift into 3rd and hold it."], ["gear_4", "Shift into 4th and hold it."],
 	["gear_5", "Shift into 5th and hold it."], ["gear_6", "Shift into 6th and hold it."],
+	["gear_7", "Shift into 7th and hold it (skip on a 6-speed shifter)."],
 	["gear_r", "Shift into REVERSE and hold it."],
 	["indicator_left", "Press the wheel button for LEFT indicator."],
 	["indicator_right", "Press the wheel button for RIGHT indicator."],

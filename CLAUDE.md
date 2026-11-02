@@ -97,8 +97,10 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
 - Thrustmaster T248 (Xbox/PC): macOS HID "Thrustmaster Advance Racer" 044f:b696. Godot sees
   11 axes, SDL (IOKit backend) 8 axes, 26 buttons, 1 hat; no standard mapping. Pedals wired to
   the base. At rest SDL reads steering ~0 and the pedal axes at +1.0 (released = +1).
-- Thrustmaster TH8A: macOS HID "T500 RS Gear Shift" 044f:b660, 2 axes, 10 buttons,
-  each gear is its own button, B7 is reverse.
+- Thrustmaster TH8A: macOS HID "T500 RS Gear Shift" 044f:b660, 2 axes, 10 buttons. Seven
+  forward gears plus reverse: captured 2026-11-01 as buttons 0..6 = gears 1..7, button 7 =
+  reverse. The profile has gear_1..gear_7 and gear_r; a vehicle with fewer ratios treats higher
+  positions as top gear.
 - Quest direct USB-C is partial (steering, D-pad, brake only). The Mac relay is primary.
 - Godot caps joypad axes at JOY_AXIS_MAX = 10; the T248 exposes 11. The relay sends all axes.
 

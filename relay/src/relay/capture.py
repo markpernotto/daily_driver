@@ -32,6 +32,7 @@ BUTTON_STEPS = [
     ("gear_4", "Shift into 4th gear and hold it."),
     ("gear_5", "Shift into 5th gear and hold it."),
     ("gear_6", "Shift into 6th gear and hold it."),
+    ("gear_7", "Shift into 7th gear and hold it (s to skip on a 6-speed shifter)."),
     ("gear_r", "Shift into REVERSE and hold it."),
     ("indicator_left", "Press the wheel button you want for LEFT indicator."),
     ("indicator_right", "Press the wheel button you want for RIGHT indicator."),

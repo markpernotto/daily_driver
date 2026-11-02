@@ -28,6 +28,9 @@ var using_keyboard: bool = false
 var _pressed: Dictionary = {}
 var _just_pressed: Dictionary = {}
 var _kb_steer: float = 0.0
+## Highest forward gear a shifter can select (TH8A: 7 + R). Vehicles with fewer ratios
+## treat anything above their top gear as top gear (Drivetrain), so 7th on a 6-speed is 6th.
+const MAX_GEARS := 7
 var _kb_gear: int = 0
 
 const KB_ACTIONS := {
@@ -139,7 +142,7 @@ func _button(name: String) -> bool:
 func _gear_from_buttons() -> int:
 	if _button("gear_r"):
 		return -1
-	for g in range(1, 7):
+	for g in range(1, MAX_GEARS + 1):
 		if _button("gear_%d" % g):
 			return g
 	return 0
@@ -156,7 +159,7 @@ func _keyboard(delta: float) -> void:
 	brake = Input.get_action_strength("kb_brake")
 	clutch = Input.get_action_strength("kb_clutch")
 	if Input.is_action_just_pressed("kb_gear_up"):
-		_kb_gear = mini(_kb_gear + 1, 6)
+		_kb_gear = mini(_kb_gear + 1, MAX_GEARS)
 	if Input.is_action_just_pressed("kb_gear_down"):
 		_kb_gear = maxi(_kb_gear - 1, -1)
 	gear = _kb_gear

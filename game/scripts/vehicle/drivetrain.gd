@@ -80,6 +80,8 @@ func _engagement(clutch_pedal: float, locked_rpm: float) -> float:
 
 
 func _select_gear(delta: float, requested: int, wheel_rpm: float) -> void:
+	# A 7-position shifter on a 6-speed car: positions past the top ratio act as top gear.
+	requested = mini(requested, spec.gear_ratios.size())
 	if mode != Mode.AUTOMATIC:
 		if requested != gear:
 			gear = requested

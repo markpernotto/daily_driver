@@ -16,20 +16,36 @@
     }
   },
   "axes": {
-    "throttle": {
+    "steering": {
       "device": "044f:b696",
       "index": 0,
-      "rest": 0.0052,
-      "min": -0.4322,
-      "max": 0.3707,
+      "rest": 0.0012,
+      "min": -1.0,
+      "max": 1.0,
+      "deadzone": 0.01
+    },
+    "throttle": {
+      "device": "044f:b696",
+      "index": 5,
+      "rest": 1.0,
+      "min": -1.0,
+      "max": 1.0,
       "deadzone": 0.03
     },
     "brake": {
       "device": "044f:b696",
-      "index": 0,
-      "rest": 0.0052,
-      "min": -0.0174,
-      "max": 0.6245,
+      "index": 1,
+      "rest": 1.0,
+      "min": -1.0,
+      "max": 1.0,
+      "deadzone": 0.03
+    },
+    "clutch": {
+      "device": "044f:b696",
+      "index": 6,
+      "rest": 1.0,
+      "min": -1.0,
+      "max": 1.0,
       "deadzone": 0.03
     }
   },
@@ -37,11 +53,64 @@
     "gear_1": {
       "device": "044f:b660",
       "index": 0
+    },
+    "gear_2": {
+      "device": "044f:b660",
+      "index": 1
+    },
+    "gear_3": {
+      "device": "044f:b660",
+      "index": 2
+    },
+    "gear_4": {
+      "device": "044f:b660",
+      "index": 3
+    },
+    "gear_5": {
+      "device": "044f:b660",
+      "index": 4
+    },
+    "gear_6": {
+      "device": "044f:b660",
+      "index": 5
+    },
+    "gear_7": {
+      "device": "044f:b660",
+      "index": 6
+    },
+    "gear_r": {
+      "device": "044f:b660",
+      "index": 7
+    },
+    "indicator_left": {
+      "device": "044f:b696",
+      "index": 0
+    },
+    "indicator_right": {
+      "device": "044f:b696",
+      "index": 1
+    },
+    "recenter_view": {
+      "device": "044f:b696",
+      "index": 12
+    },
+    "reset_car": {
+      "device": "044f:b696",
+      "index": 9
+    },
+    "camera_toggle": {
+      "device": "044f:b696",
+      "hat": 0,
+      "value": 4
+    },
+    "horn": {
+      "device": "044f:b696",
+      "index": 4
     }
   },
   "rest_raw": {
     "044f:b696": [
-      0.0052,
+      0.0012,
       1.0,
       0.0039,
       0.0039,
