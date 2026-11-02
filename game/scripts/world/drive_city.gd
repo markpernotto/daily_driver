@@ -13,6 +13,7 @@ extends Node3D
 @export var road_label_interval_s: float = 0.25
 var _label_timer: float = 0.0
 var _minimap: MiniMap
+var _nav: Navigator
 
 
 func _ready() -> void:
@@ -26,6 +27,9 @@ func _ready() -> void:
 	_hud.add_child(_minimap)
 	MiniMap.exclude_from(_cockpit)
 	MiniMap.exclude_from(_chase)
+	_nav = Navigator.new()
+	add_child(_nav)
+	_nav.setup(_world, _car)
 	_car.reset_requested.connect(func() -> void:
 		_car.reset_to(_world.nearest_road_transform(_car.global_position)))
 	# Let the first tiles load before physics drops the car.
@@ -47,6 +51,24 @@ func _physics_process(_delta: float) -> void:
 		_label_timer = road_label_interval_s
 		var hit := _world.nearest_edge(_car.global_position)
 		if not hit.is_empty():
-			_hud.set("road_info", _world.road_label(_car.global_position))
+			var e: Dictionary = hit["edge"]
+			var name := str(e.get("name", ""))
+			_hud.set("road_name", name if name != "" else str(e.get("highway", "road")).replace("_", " "))
+			_hud.set("limit_mph", roundi(float(e.get("maxspeed_mps", 0.0)) * 2.23694))
+			var flags := ""
+			if e.get("roundabout", false):
+				flags = "roundabout"
+			elif int(e.get("oneway", 0)) != 0:
+				flags = "one way"
+			_hud.set("road_flags", flags)
 			if _car.global_position.y < (hit["point"] as Vector3).y - fall_reset_m:
 				_car.reset_to(_world.nearest_road_transform(_car.global_position))
+		_hud.set("instruction", _nav.instruction)
+		_hud.set("destination", _nav.destination_name)
+		_hud.set("remaining_m", _nav.remaining_m)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.is_pressed() and not event.is_echo():
+		if (event as InputEventKey).keycode == KEY_N:
+			_nav.pick_destination()

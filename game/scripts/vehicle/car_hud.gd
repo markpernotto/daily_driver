@@ -1,19 +1,75 @@
 extends CanvasLayer
-## Flat-screen HUD: speed, gear, rpm, input source and the wheel-disconnected notice.
+## Flat-screen HUD. Big: current speed, speed limit sign, road name, next instruction,
+## destination. Small: gear, rpm, inputs and the input source. Center: notices.
 
 @export var car_path: NodePath
 var _car: CarController
-var _label: Label
+var _speed: Label
+var _limit_sign: PanelContainer
+var _limit: Label
+var _road: Label
+var _turn: Label
+var _dest: Label
+var _debug: Label
 var _notice: Label
-## Set by the drive scene: current road name and limit.
-var road_info: String = ""
+
+## Set by the drive scene each update.
+var road_name: String = ""
+var limit_mph: int = 0
+var road_flags: String = ""
+var instruction: String = ""
+var destination: String = ""
+var remaining_m: float = 0.0
 
 
 func _ready() -> void:
 	_car = get_node(car_path)
-	_label = Label.new()
-	_label.position = Vector2(16, 16)
-	add_child(_label)
+	# Top left: road, instruction, destination.
+	var left := VBoxContainer.new()
+	left.position = Vector2(20, 16)
+	add_child(left)
+	_road = _label(left, 30)
+	_turn = _label(left, 26, Color(1.0, 0.95, 0.6))
+	_dest = _label(left, 20, Color(0.75, 0.9, 1.0))
+	# Top right: speed and limit sign.
+	var right := HBoxContainer.new()
+	right.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	right.offset_left = -360
+	right.offset_right = -20
+	right.offset_top = 16
+	right.alignment = BoxContainer.ALIGNMENT_END
+	right.add_theme_constant_override("separation", 20)
+	add_child(right)
+	_speed = Label.new()
+	_speed.add_theme_font_size_override("font_size", 56)
+	_speed.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_speed.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	right.add_child(_speed)
+	_limit_sign = PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color.WHITE
+	style.border_color = Color.BLACK
+	style.set_border_width_all(4)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(10)
+	_limit_sign.add_theme_stylebox_override("panel", style)
+	right.add_child(_limit_sign)
+	_limit = Label.new()
+	_limit.add_theme_font_size_override("font_size", 22)
+	_limit.add_theme_color_override("font_color", Color.BLACK)
+	_limit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_limit_sign.add_child(_limit)
+	# Bottom right: the small numbers.
+	_debug = Label.new()
+	_debug.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_debug.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_debug.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_debug.offset_right = -20
+	_debug.offset_bottom = -16
+	_debug.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_debug.add_theme_font_size_override("font_size", 14)
+	_debug.modulate = Color(1, 1, 1, 0.8)
+	add_child(_debug)
 	_notice = Label.new()
 	_notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_notice.add_theme_font_size_override("font_size", 40)
@@ -21,12 +77,29 @@ func _ready() -> void:
 	add_child(_notice)
 
 
+func _label(parent: Control, size: int, color: Color = Color.WHITE) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.add_theme_constant_override("outline_size", 6)
+	parent.add_child(l)
+	return l
+
+
 func _process(_delta: float) -> void:
 	var i := _car.input
 	var d := _car.drivetrain
-	_label.text = "%s   %3.0f mph   gear %s   %4.0f rpm%s\n%s\nsteer %+.2f  thr %.2f  brk %.2f  clu %.2f   %s\nV camera  R reset  Esc menu" % [
-		_car.spec.display_name, _car.speed_mph(), _car.gear_label(), d.rpm, "  STALLED" if d.stalled else "",
-		road_info,
+	var mph := _car.speed_mph()
+	_speed.text = "%d mph" % int(roundf(mph))
+	var over := limit_mph > 0 and mph > limit_mph + 1.0
+	_speed.add_theme_color_override("font_color", Color(1.0, 0.35, 0.3) if over else Color.WHITE)
+	_limit.text = "SPEED\nLIMIT\n%d" % limit_mph if limit_mph > 0 else "SPEED\nLIMIT\n--"
+	_road.text = road_name + ("   " + road_flags if road_flags != "" else "")
+	_turn.text = instruction
+	_dest.text = "Drive to %s (%s)" % [destination, _fmt(remaining_m)] if destination != "" else ""
+	_debug.text = "%s   gear %s   %4.0f rpm%s\nsteer %+.2f  thr %.2f  brk %.2f  clu %.2f   %s\nV camera  R reset  N new destination  Esc menu" % [
+		_car.spec.display_name, _car.gear_label(), d.rpm, "  STALLED" if d.stalled else "",
 		i.steering, i.throttle, i.brake, i.clutch,
 		"keyboard" if i.using_keyboard else ("wheel" if i.wheel_connected else "no input")]
 	if not (i.wheel_connected or i.using_keyboard):
@@ -35,3 +108,7 @@ func _process(_delta: float) -> void:
 		_notice.text = "IN NEUTRAL: SHIFT INTO GEAR"
 	else:
 		_notice.text = ""
+
+
+static func _fmt(m: float) -> String:
+	return "%.1f km" % (m / 1000.0) if m >= 1000.0 else "%d m" % int(m)
