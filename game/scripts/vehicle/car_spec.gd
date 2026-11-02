@@ -30,8 +30,15 @@ extends Resource
 
 @export_group("Driver eye")
 ## Where the first-person camera (and later the XR origin) sits. Left-hand drive: negative x.
-## How far the hood slopes down from the cabin base to the nose.
+## Height of the hood where it meets the cab (the cab floor line). 0 means body_top_m.
+## Trucks: the bed or trailer deck (body_top_m) is far above the hood.
+@export var hood_top_m: float = 0.0
+## How far the hood slopes down from the cab to the nose.
 @export var hood_drop_m: float = 0.25
+
+
+func hood_top() -> float:
+	return hood_top_m if hood_top_m > 0.0 else body_top_m
 @export var eye_height_m: float = 1.15
 @export var eye_forward_m: float = -0.1
 @export var eye_lateral_m: float = -0.37

@@ -81,8 +81,10 @@ def test_parse_and_mesh_scenery():
     assert len(sc.buildings) == 1 and len(sc.trees) == 1 and len(sc.woods) == 1
     rows = address_table(sc, frame)
     assert sorted(r[0] for r in rows) == ["12", "7"] and all(len(r) == 4 for r in rows)
-    meshes = building_meshes(sc, frame, None, cfg.raw["buildings"])
-    assert len(meshes) == 1 and meshes[0][0][:, 1].max() == 5.5
+    groups = building_meshes(sc, frame, None, cfg.raw["buildings"])
+    walls = [m for k, v in groups.items() if k.startswith("walls_") for m in v]
+    assert len(walls) == 1 and walls[0][0][:, 1].max() == 5.5
+    assert len(groups["roofs"]) == 1 and groups["roofs"][0][0][:, 1].min() == 5.5
     # A road through the middle of the wood keeps trees off it.
     wood_mid = frame.latlon_to_local(np.array([lat + 0.003]), np.array([lon + 0.001]))
     road = np.array(

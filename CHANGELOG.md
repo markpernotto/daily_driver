@@ -178,3 +178,16 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   empty field picks a random destination.
 - From the seat only the hood is drawn now, one piece, full width (Mark: pillars, wheel
   and dash were distracting and the fenders made the front look segmented).
+
+## Hanging signals, building colors, truck seats (2026-11-02)
+
+- Signal heads hang from mast arms over the approach lanes (pole on the far-right
+  corner, arm out to the middle of the oncoming lanes), as in Bend.
+- Buildings: eight wall colors chosen per building from its OSM id, darker roofs as a
+  separate layer, and the sun now casts shadows (180 m) so blocks read as separate
+  buildings. Shadows are the first thing to turn off if the Quest struggles.
+- Vehicles: `CarSpec.hood_top_m` separates the hood from the bed. The dump truck's 2.6 m
+  bed used to extend over the hood, above the 2.5 m eye, so the road was hidden; its hood
+  is now 1.6 m and the seat looks over it. Body box starts at the cab front.
+- Map picker replaced the address prompts; free drive is the default; Esc resume fixed
+  (consumed press re-opened the menu); G moves the car to a map pick while driving.

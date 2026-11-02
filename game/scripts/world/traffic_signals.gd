@@ -186,21 +186,39 @@ func _build_heads(nid: int) -> void:
 		dir = dir.normalized()
 		var right := Vector3(-dir.z, 0.0, dir.x)  # right of travel for -Z forward frames
 		var half: float = a["width"] * 0.5
+		var oneway := int(_edges[a["edge"]].get("oneway", 0)) != 0
+		# Mast arm: pole on the far-right corner, arm out over the approach lanes, head
+		# hanging over the middle of the lanes coming toward the signal.
+		var lane_mid := 0.0 if oneway else half * 0.5
 		var base: Vector3 = sig["pos"] + dir * (half + config.far_side_extra_m) + right * (half + 1.0)
 		var root := Node3D.new()
 		add_child(root)
 		root.global_position = Vector3(base.x, sig["pos"].y, base.z)
 		var pole := MeshInstance3D.new()
 		var pm := CylinderMesh.new()
-		pm.top_radius = 0.08
-		pm.bottom_radius = 0.1
-		pm.height = config.head_height_m
+		pm.top_radius = 0.1
+		pm.bottom_radius = 0.14
+		pm.height = config.head_height_m + 1.0
 		pole.mesh = pm
 		pole.material_override = _mats["box"]
-		pole.position = Vector3(0, config.head_height_m * 0.5, 0)
+		pole.position = Vector3(0, (config.head_height_m + 1.0) * 0.5, 0)
 		root.add_child(pole)
+		var arm_len := (half + 1.0) - lane_mid
+		var arm := MeshInstance3D.new()
+		var am := CylinderMesh.new()
+		am.top_radius = 0.07
+		am.bottom_radius = 0.07
+		am.height = arm_len
+		arm.mesh = am
+		arm.material_override = _mats["box"]
+		var arm_mid := -right * (arm_len * 0.5)
+		arm.position = Vector3(arm_mid.x, config.head_height_m + 0.9, arm_mid.z)
+		arm.look_at_from_position(arm.position, arm.position + right, Vector3.UP)
+		arm.rotate_object_local(Vector3.RIGHT, PI / 2)  # cylinder axis (Y) along the arm
+		root.add_child(arm)
 		var head := Node3D.new()
-		head.position = Vector3(0, config.head_height_m - 0.6, 0)
+		var hang := -right * arm_len
+		head.position = Vector3(hang.x, config.head_height_m, hang.z)
 		head.look_at_from_position(head.position, head.position + dir, Vector3.UP)
 		root.add_child(head)
 		var box := MeshInstance3D.new()

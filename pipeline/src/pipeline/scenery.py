@@ -176,8 +176,11 @@ def _in_triangle(p: np.ndarray, a: np.ndarray, b: np.ndarray, c: np.ndarray) -> 
     return not (neg and pos)
 
 
-def extrude(ring_xz: np.ndarray, base_y: float, top_y: float) -> tuple[np.ndarray, np.ndarray]:
-    """Walls plus flat roof, every face with its own vertices so shading stays flat."""
+def extrude(
+    ring_xz: np.ndarray, base_y: float, top_y: float, roof: bool = True
+) -> tuple[np.ndarray, np.ndarray]:
+    """Walls (plus flat roof unless roof=False), every face with its own vertices so
+    shading stays flat."""
     pts = np.asarray(ring_xz, dtype=np.float64)
     n = len(pts)
     verts = []
@@ -201,11 +204,27 @@ def extrude(ring_xz: np.ndarray, base_y: float, top_y: float) -> tuple[np.ndarra
             [a[0], top_y, a[1]],
         ]
         faces += [[k, k + 2, k + 1], [k, k + 3, k + 2]]
-    k = len(verts)
-    tris = earclip(ordered)
-    verts += [[p[0], top_y, p[1]] for p in ordered]
-    faces += [[k + t[0], k + t[2], k + t[1]] for t in tris]
+    if roof:
+        k = len(verts)
+        tris = earclip(ordered)
+        verts += [[p[0], top_y, p[1]] for p in ordered]
+        faces += [[k + t[0], k + t[2], k + t[1]] for t in tris]
     return np.array(verts), np.array(faces, dtype=np.int64)
+
+
+def roof_mesh(ring_xz: np.ndarray, top_y: float) -> tuple[np.ndarray, np.ndarray]:
+    pts = np.asarray(ring_xz, dtype=np.float64)
+    area = 0.0
+    n = len(pts)
+    for i in range(n):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % n]
+        area += x1 * y2 - x2 * y1
+    ordered = pts if area > 0 else pts[::-1]
+    tris = earclip(ordered)
+    verts = np.array([[p[0], top_y, p[1]] for p in ordered])
+    faces = np.array([[t[0], t[2], t[1]] for t in tris], dtype=np.int64)
+    return verts, faces
 
 
 # ---------------------------------------------------------------- buildings
@@ -227,10 +246,14 @@ def building_height_m(tags: dict, bc: dict) -> float:
 
 def building_meshes(
     scenery: Scenery, frame: LocalFrame, hf: Heightfield | None, bc: dict
-) -> list[tuple[np.ndarray, np.ndarray]]:
-    out = []
+) -> dict[str, list[tuple[np.ndarray, np.ndarray]]]:
+    """Wall meshes grouped by palette slot ("walls_0".."walls_N-1", chosen from the OSM id
+    so a building keeps its color between builds) plus "roofs"."""
+    palette = max(1, len(bc.get("wall_colors", [[0.76, 0.70, 0.60]])))
+    out: dict[str, list] = {f"walls_{i}": [] for i in range(palette)}
+    out["roofs"] = []
     sink = float(bc.get("sink_m", 0.3))
-    for _id, ring, tags in scenery.buildings:
+    for bid, ring, tags in scenery.buildings:
         en = frame.latlon_to_local(ring[:, 0], ring[:, 1])
         xz = np.column_stack([en[:, 0], -en[:, 1]])
         if len(xz) < 3 or Polygon(xz).area < float(bc.get("min_area_m2", 8.0)):
@@ -241,7 +264,8 @@ def building_meshes(
         else:
             base = -sink
         top = base + sink + building_height_m(tags, bc)
-        out.append(extrude(xz, base, top))
+        out[f"walls_{bid % palette}"].append(extrude(xz, base, top, roof=False))
+        out["roofs"].append(roof_mesh(xz, top))
     return out
 
 

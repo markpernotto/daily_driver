@@ -66,18 +66,21 @@ func _apply_geometry() -> void:
 		m.bottom_radius = spec.wheel_radius_m
 		m.height = spec.wheel_radius_m * 0.7
 		mi.position = Vector3(0.0, spec.wheel_visual_lift_m(), 0.0)
-	# The main box stops one hood-drop below the body top; the hood wedge and a rear deck
-	# (built in _build_trim) make up the difference, so the nose sits lower than the cowl.
-	var hood_drop := minf(spec.hood_drop_m, spec.body_top_m - spec.ground_clearance_m - 0.1)
-	var body_h := spec.body_top_m - hood_drop - spec.ground_clearance_m
+	# Body = the part behind the cab front (sedan trunk and doors, truck bed) at body_top_m.
+	# The front section (hood) is built in _build_trim from hood_top(), which for a truck is
+	# far below the bed, so the seat looks over it.
+	var cabin_front_z := spec.cabin_center_z_m - spec.cabin_length_m * 0.5
+	var body_len := spec.length_m * 0.5 - cabin_front_z
+	var body_h := spec.body_top_m - spec.ground_clearance_m
 	var body_mid := spec.local_y(spec.ground_clearance_m + body_h * 0.5)
 	var body: MeshInstance3D = $Body
-	(body.mesh as BoxMesh).size = Vector3(spec.width_m, body_h, spec.length_m)
-	body.position = Vector3(0.0, body_mid, 0.0)
-	var cabin_h := spec.roof_m - spec.body_top_m
+	(body.mesh as BoxMesh).size = Vector3(spec.width_m, body_h, body_len)
+	body.position = Vector3(0.0, body_mid, cabin_front_z + body_len * 0.5)
+	var cab_floor := spec.hood_top()
+	var cabin_h := spec.roof_m - cab_floor
 	var cabin: MeshInstance3D = $Cabin
 	(cabin.mesh as BoxMesh).size = Vector3(spec.width_m * 0.88, cabin_h, spec.cabin_length_m)
-	cabin.position = Vector3(0.0, spec.local_y(spec.body_top_m + cabin_h * 0.5), spec.cabin_center_z_m)
+	cabin.position = Vector3(0.0, spec.local_y(cab_floor + cabin_h * 0.5), spec.cabin_center_z_m)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = spec.body_color
 	body.material_override = mat
@@ -103,8 +106,7 @@ func hide_wheels_from(camera: Camera3D) -> void:
 
 
 ## From the seat you see one thing of the car: a hood that slopes down to the nose, one
-## piece, full width. (Pillars, mirrors, dash and a steering wheel were tried and Mark
-## found them distracting; the real wheel is in his hands anyway.)
+## piece, full width, from the cab front to the nose at hood_top() (not the bed height).
 func _build_trim(body_mat: StandardMaterial3D) -> void:
 	var old := get_node_or_null("Trim")
 	if old:
@@ -115,26 +117,27 @@ func _build_trim(body_mat: StandardMaterial3D) -> void:
 	var w := spec.width_m
 	var nose_z := -spec.length_m * 0.5
 	var cabin_front_z := spec.cabin_center_z_m - spec.cabin_length_m * 0.5
-	var hood_len := maxf(cabin_front_z - nose_z, 0.3)
-	var hood_drop := minf(spec.hood_drop_m, spec.body_top_m - spec.ground_clearance_m - 0.1)
+	var hood_len := maxf(cabin_front_z - nose_z, 0.2)
+	var top := spec.hood_top()
+	var hood_drop := clampf(spec.hood_drop_m, 0.05, top - spec.ground_clearance_m - 0.1)
+	# Front box under the wedge.
+	var front := MeshInstance3D.new()
+	var fb := BoxMesh.new()
+	var front_h := top - hood_drop - spec.ground_clearance_m
+	fb.size = Vector3(w, front_h, hood_len)
+	front.mesh = fb
+	front.material_override = body_mat
+	front.position = Vector3(0.0, spec.local_y(spec.ground_clearance_m + front_h * 0.5), nose_z + hood_len * 0.5)
+	trim.add_child(front)
 	var hood := MeshInstance3D.new()
 	var prism := PrismMesh.new()
 	prism.size = Vector3(w, hood_drop, hood_len)
-	prism.left_to_right = 0.0  # apex at the cowl (after the +90° yaw, local -X is +Z)
+	prism.left_to_right = 0.0  # apex at the cab (after the +90° yaw, local -X is +Z)
 	hood.mesh = prism
 	hood.material_override = body_mat
 	hood.rotation_degrees = Vector3(0.0, 90.0, 0.0)
-	hood.position = Vector3(0.0, spec.local_y(spec.body_top_m - hood_drop * 0.5), nose_z + hood_len * 0.5)
+	hood.position = Vector3(0.0, spec.local_y(top - hood_drop * 0.5), nose_z + hood_len * 0.5)
 	trim.add_child(hood)
-	# Rear deck: fills the step between the lowered main box and the cabin base.
-	var deck := MeshInstance3D.new()
-	var deck_box := BoxMesh.new()
-	var deck_len := spec.length_m * 0.5 - cabin_front_z
-	deck_box.size = Vector3(w, hood_drop, deck_len)
-	deck.mesh = deck_box
-	deck.material_override = body_mat
-	deck.position = Vector3(0.0, spec.local_y(spec.body_top_m - hood_drop * 0.5), cabin_front_z + deck_len * 0.5)
-	trim.add_child(deck)
 	_steering_wheel = null
 
 

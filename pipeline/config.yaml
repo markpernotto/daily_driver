@@ -94,7 +94,7 @@ roads:
     center_line: [0.95, 0.78, 0.15]
     lane_line: [0.92, 0.92, 0.90]
     curb: [0.72, 0.72, 0.70]
-    building: [0.76, 0.70, 0.60]
+    roof: [0.36, 0.33, 0.31]
     trunk: [0.35, 0.25, 0.15]
     canopy: [0.16, 0.40, 0.20]
 
@@ -104,6 +104,17 @@ buildings:
   default_height_m: 6.0
   min_area_m2: 8.0
   sink_m: 0.3            # walls start this far below the lowest ground corner
+  # Wall colors, picked per building from its OSM id: a mix of stucco, brick, wood and
+  # painted tones so a block reads as separate buildings. Roof color is roads.colors.roof.
+  wall_colors:
+    - [0.80, 0.74, 0.62]
+    - [0.62, 0.40, 0.32]
+    - [0.72, 0.72, 0.68]
+    - [0.55, 0.60, 0.58]
+    - [0.84, 0.80, 0.70]
+    - [0.46, 0.44, 0.42]
+    - [0.70, 0.58, 0.44]
+    - [0.60, 0.66, 0.74]
   height_by_type:
     house: 5.5
     detached: 5.5

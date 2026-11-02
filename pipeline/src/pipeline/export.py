@@ -224,7 +224,8 @@ def build_scenery(
     layers: Layers = {}
     bc = cfg.raw.get("buildings", {})
     if bc.get("enabled", False):
-        layers["buildings"] = _concat(building_meshes(scenery, frame, hf, bc))
+        for name, meshes in building_meshes(scenery, frame, hf, bc).items():
+            layers[name] = _concat(meshes)
     tc = cfg.raw.get("trees", {})
     if tc.get("enabled", False):
         roads = [
@@ -280,21 +281,15 @@ def write_tiles(
         "markings_center": colors["center_line"],
         "markings_lane": colors["lane_line"],
         "curbs": colors["curb"],
-        "buildings": colors["building"],
+        "roofs": colors["roof"],
         "trunks": colors["trunk"],
         "canopy": colors["canopy"],
     }
-    # Roads and paint too: a ribbon folds over at a tight bend and its flipped triangles
-    # would otherwise vanish from the driver's low viewpoint.
-    two_sided = {
-        "roads",
-        "markings_center",
-        "markings_lane",
-        "curbs",
-        "buildings",
-        "trunks",
-        "canopy",
-    }
+    for i, rgb in enumerate(cfg.raw.get("buildings", {}).get("wall_colors", [])):
+        layer_color[f"walls_{i}"] = rgb
+    # Everything but terrain is two-sided: ribbons fold at tight bends, and walls, curbs
+    # and trees are seen from every side.
+    two_sided = {k for k in layer_color}
     tiled = {name: split_faces_by_tile(*mesh, size) for name, mesh in layers.items()}
     keys: set[TileKey] = set()
     for t in tiled.values():
