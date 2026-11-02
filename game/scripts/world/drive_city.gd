@@ -47,10 +47,11 @@ func _ready() -> void:
 	_rules = RulesEngine.new()
 	add_child(_rules)
 	_rules.setup(_world, _car, load("res://resources/rules.tres"))
-	_rules.notice.connect(func(text: String) -> void:
+	_rules.notice.connect(func(text: String, spoken: bool) -> void:
 		_hud.call("toast", text)
-		_hud.call("set_score", _rules.log.counts())
-		_voice.say(text.capitalize(), true))
+		_hud.call("set_score", _rules.log.counts(), _rules.fines_total)
+		if spoken:
+			_voice.say(text.split("   ")[0].capitalize(), true))
 	print("rules: logging to %s" % _rules.log.path)
 	_car.reset_requested.connect(func() -> void:
 		_car.reset_to(_world.nearest_road_transform(_car.global_position)))
@@ -99,6 +100,7 @@ func _session_summary() -> String:
 	var lines := "This drive:"
 	for rule in counts:
 		lines += "\n  %s: %d" % [str(rule).replace("_", " "), counts[rule]]
+	lines += "\n  fines: $%d" % _rules.fines_total
 	return lines
 
 

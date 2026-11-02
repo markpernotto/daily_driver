@@ -122,11 +122,11 @@ func toast(text: String) -> void:
 	_toast_timer = toast_seconds
 
 
-func set_score(counts: Dictionary) -> void:
+func set_score(counts: Dictionary, fines_usd: int = 0) -> void:
 	var total := 0
 	for k in counts:
 		total += int(counts[k])
-	_score.text = "" if total == 0 else "infractions: %d" % total
+	_score.text = "" if total == 0 else "infractions: %d   fines: $%d" % [total, fines_usd]
 
 
 func _process(_delta: float) -> void:

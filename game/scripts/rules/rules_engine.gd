@@ -6,7 +6,8 @@ extends Node
 ## restrictions. Thresholds come from RulesConfig and are written into every event.
 
 signal infraction(event: Dictionary)
-signal notice(text: String)
+## Toast text; `spoken` says whether the voice should read it too.
+signal notice(text: String, spoken: bool)
 
 const MPH := 2.23694
 
@@ -22,6 +23,10 @@ var _edge_dir := 1  # +1 travelling with the edge's node order, -1 against
 var _speeding_s := 0.0
 var _speeding_max := 0.0
 var _speeding_limit := 0
+var _speeding_active := false
+var _speeding_under_s := 0.0
+var _speeding_started := 0.0
+var fines_total := 0
 var _wrong_way_s := 0.0
 var _recent: Dictionary = {}  # rule@place → time
 var _heading_hist: Array = []  # [time, yaw]
@@ -152,7 +157,7 @@ func _heading_change(now: float, window: float) -> float:
 
 
 func _emit(rule: String, severity: String, text: String, extra: Dictionary, now: float, pos: Vector3) -> void:
-	var key := "%s@%d_%d" % [rule, int(pos.x / 20.0), int(pos.z / 20.0)]
+	var key := "speeding" if rule == "speeding" else "%s@%d_%d" % [rule, int(pos.x / 20.0), int(pos.z / 20.0)]
 	if now - float(_recent.get(key, -1000.0)) < config.repeat_suppress_s:
 		return
 	_recent[key] = now
@@ -162,27 +167,56 @@ func _emit(rule: String, severity: String, text: String, extra: Dictionary, now:
 		"limit_mph": _speeding_limit, "position": [snappedf(pos.x, 0.1), snappedf(pos.y, 0.1), snappedf(pos.z, 0.1)],
 	}
 	ev.merge(extra)
+	var fine := _fine_for(rule, extra)
+	ev["fine_usd"] = fine
+	fines_total += fine
 	log.write(ev)
 	infraction.emit(ev)
-	notice.emit(text)
+	notice.emit("%s   $%d" % [text, fine] if fine > 0 else text, rule in config.spoken_rules)
+
+
+func _fine_for(rule: String, extra: Dictionary) -> int:
+	if rule == "speeding":
+		var over: float = float(extra.get("max_mph", 0.0)) - _speeding_limit
+		var tiers: Array = config.speeding_fine_tiers.keys()
+		tiers.sort()
+		for t in tiers:
+			if over <= float(t):
+				return int(config.speeding_fine_tiers[t])
+		return int(config.speeding_fine_tiers[tiers[-1]])
+	return int(config.fines.get(rule, 0))
 
 
 # ---------------------------------------------------------------- rules
 
+## One event per speeding episode (told once), then a quiet end-of-episode record with
+## the duration and peak so the log still has the whole story.
 func _check_speed(dt: float, mph: float, now: float, pos: Vector3) -> void:
 	if _speeding_limit <= 0:
 		return
-	if absf(mph) > _speeding_limit + config.speed_grace_mph:
-		_speeding_s += dt
+	var over := absf(mph) > _speeding_limit + config.speed_grace_mph
+	if over:
+		_speeding_under_s = 0.0
 		_speeding_max = maxf(_speeding_max, absf(mph))
-		if _speeding_s >= config.speed_sustain_s:
-			_emit("speeding", "minor" if _speeding_max < _speeding_limit + 10 else "major",
-				"SPEEDING: %d in a %d" % [int(_speeding_max), _speeding_limit],
-				{"max_mph": snappedf(_speeding_max, 0.1), "grace_mph": config.speed_grace_mph, "sustain_s": config.speed_sustain_s}, now, pos)
-			_speeding_s = 0.0
+		if not _speeding_active:
+			_speeding_s += dt
+			if _speeding_s >= config.speed_sustain_s:
+				_speeding_active = true
+				_speeding_started = now
+				_recent.erase("speeding")
+				_emit("speeding", "minor" if _speeding_max < _speeding_limit + 10 else "major",
+					"SPEEDING: %d in a %d" % [int(_speeding_max), _speeding_limit],
+					{"max_mph": snappedf(_speeding_max, 0.1), "grace_mph": config.speed_grace_mph, "sustain_s": config.speed_sustain_s}, now, pos)
+		return
+	_speeding_s = 0.0
+	if _speeding_active:
+		_speeding_under_s += dt
+		if _speeding_under_s >= config.speed_reset_s:
+			_speeding_active = false
+			log.write({"type": "speeding_end", "road": str(_edge.get("name", "")), "limit_mph": _speeding_limit,
+				"max_mph": snappedf(_speeding_max, 0.1), "duration_s": snappedf(now - _speeding_started - config.speed_reset_s, 0.1)})
 			_speeding_max = 0.0
 	else:
-		_speeding_s = 0.0
 		_speeding_max = 0.0
 
 

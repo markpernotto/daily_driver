@@ -6,6 +6,7 @@
 script = ExtResource("1_rules")
 speed_grace_mph = 3.0
 speed_sustain_s = 3.0
+speed_reset_s = 4.0
 stop_speed_mph = 1.5
 stop_zone_before_m = 14.0
 stop_zone_after_m = 4.0

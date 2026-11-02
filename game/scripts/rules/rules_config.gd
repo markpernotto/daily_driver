@@ -7,6 +7,8 @@ extends Resource
 ## Over the limit by more than this, for longer than speed_sustain_s, is speeding.
 @export var speed_grace_mph: float = 3.0
 @export var speed_sustain_s: float = 3.0
+## One speeding event per episode: the episode ends after this long back under the limit.
+@export var speed_reset_s: float = 4.0
 
 @export_group("Stops and yields")
 ## Below this the car counts as stopped.
@@ -29,6 +31,17 @@ extends Resource
 @export var turn_signal_window_s: float = 4.0
 ## Travelling against a one-way edge for longer than this is wrong-way driving.
 @export var wrong_way_sustain_s: float = 1.5
+
+@export_group("Fines")
+## Approximate Oregon presumptive fines (ORS 153.019 classes), dollars, by rule. Speeding
+## uses the tiers below by mph over the limit. Shown on the toast, totalled in the log.
+@export var fines: Dictionary = {
+	"stop_sign": 265, "yield": 265, "wrong_way": 265, "turn_restriction": 265,
+	"no_signal": 110, "roundabout_signal": 110, "roundabout_speed": 165,
+}
+@export var speeding_fine_tiers: Dictionary = {10: 115, 20: 165, 30: 265, 100: 440}
+## Which rules are spoken aloud; everything else is a silent toast plus the log.
+@export var spoken_rules: Array[String] = ["stop_sign", "wrong_way", "turn_restriction"]
 
 @export_group("Housekeeping")
 @export var tick_interval_s: float = 0.1
