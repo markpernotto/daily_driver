@@ -6,6 +6,8 @@ extends Node3D
 
 signal destination_changed(name: String)
 signal arrived(name: String)
+## Spoken prompt requests: "In 500 feet, turn left onto Bond Street".
+signal announce(text: String)
 
 @export var min_distance_m: float = 600.0
 @export var max_distance_m: float = 2500.0
@@ -16,6 +18,9 @@ signal arrived(name: String)
 @export var route_lift_m: float = 1.5
 ## Turns sharper than this are announced; gentler bends are "continue".
 @export var turn_angle_deg: float = 35.0
+## Each maneuver is spoken twice: once this far ahead, once close.
+@export var announce_far_m: float = 250.0
+@export var announce_near_m: float = 60.0
 
 var world: TileWorld
 var car: Node3D
@@ -28,6 +33,8 @@ var route_ids: PackedInt64Array = PackedInt64Array()
 var _route_pts: PackedVector3Array = PackedVector3Array()
 var _cum: PackedFloat32Array = PackedFloat32Array()  # cumulative distance per route point
 var _maneuvers: Array = []  # [point index, text]
+var _announced: Dictionary = {}  # maneuver index → stage spoken (1 far, 2 near)
+var _imperial: bool = false
 var _timer := 0.0
 var _arrived_timer := 0.0
 var _route_mesh: MeshInstance3D
@@ -39,6 +46,7 @@ func setup(tile_world: TileWorld, vehicle: Node3D) -> void:
 	world = tile_world
 	car = vehicle
 	graph = RoadGraph.new(world.meta.get("graph", {}))
+	_imperial = Units.imperial(world)
 	_route_mesh = MeshInstance3D.new()
 	_route_mesh.layers = 1 << (MiniMap.MARKER_LAYER - 1)
 	add_child(_route_mesh)
@@ -69,6 +77,7 @@ func pick_destination() -> void:
 			destination_pos = pos
 			_draw_destination()
 			destination_changed.emit(destination_name)
+			announce.emit("New destination: %s, %s away" % [destination_name, Units.spoken(remaining_m if remaining_m > 0.0 else _cum[_cum.size() - 1], _imperial)])
 			return
 	instruction = "No reachable destination found"
 
@@ -89,6 +98,7 @@ func _route_to(pos: Vector3) -> bool:
 		_route_pts.append(p)
 		_cum.append(total)
 	_build_maneuvers()
+	_announced.clear()
 	_draw_route()
 	return true
 
@@ -134,6 +144,7 @@ func _process(delta: float) -> void:
 		if _arrived_timer <= 0.0:
 			arrived.emit(destination_name)
 			instruction = "You have arrived at %s" % destination_name
+			announce.emit("You have arrived at %s" % destination_name)
 		_arrived_timer += update_interval_s
 		if _arrived_timer > 3.0:
 			_arrived_timer = 0.0
@@ -158,7 +169,8 @@ func _process(delta: float) -> void:
 		return
 	var along := _cum[best_i] + best_t * (_cum[best_i + 1] - _cum[best_i])
 	remaining_m = _cum[_cum.size() - 1] - along
-	for m: Array in _maneuvers:
+	for mi in _maneuvers.size():
+		var m: Array = _maneuvers[mi]
 		var idx: int = m[0]
 		if idx > best_i or (idx == best_i + 1):
 			var dist := _cum[idx] - along
@@ -169,14 +181,19 @@ func _process(delta: float) -> void:
 				instruction = "Arrive at %s in %s" % [destination_name, _fmt(dist)]
 			else:
 				instruction = "In %s, %s" % [_fmt(dist), text]
+			var stage: int = _announced.get(mi, 0)
+			if stage < 1 and dist <= announce_far_m:
+				_announced[mi] = 1
+				announce.emit("In %s, %s" % [Units.spoken(dist, _imperial), text])
+			elif stage < 2 and dist <= announce_near_m:
+				_announced[mi] = 2
+				announce.emit(text.capitalize() if text.begins_with("arrive") else text)
 			return
 	instruction = "Continue"
 
 
-static func _fmt(d: float) -> String:
-	if d < 1000.0:
-		return "%d m" % int(roundf(d / 10.0) * 10.0)
-	return "%.1f km" % (d / 1000.0)
+func _fmt(d: float) -> String:
+	return Units.distance(d, _imperial)
 
 
 func _draw_route() -> void:

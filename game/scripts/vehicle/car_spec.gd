@@ -30,6 +30,8 @@ extends Resource
 
 @export_group("Driver eye")
 ## Where the first-person camera (and later the XR origin) sits. Left-hand drive: negative x.
+## How far the hood slopes down from the cabin base to the nose.
+@export var hood_drop_m: float = 0.25
 @export var eye_height_m: float = 1.15
 @export var eye_forward_m: float = -0.1
 @export var eye_lateral_m: float = -0.37

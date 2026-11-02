@@ -14,6 +14,7 @@ extends Node3D
 var _label_timer: float = 0.0
 var _minimap: MiniMap
 var _nav: Navigator
+var _voice: VoiceGuide
 
 
 func _ready() -> void:
@@ -29,7 +30,11 @@ func _ready() -> void:
 	MiniMap.exclude_from(_chase)
 	_nav = Navigator.new()
 	add_child(_nav)
+	_voice = VoiceGuide.new()
+	add_child(_voice)
+	_nav.announce.connect(func(text: String) -> void: _voice.say(text))
 	_nav.setup(_world, _car)
+	_hud.set("imperial", Units.imperial(_world))
 	_car.reset_requested.connect(func() -> void:
 		_car.reset_to(_world.nearest_road_transform(_car.global_position)))
 	# Let the first tiles load before physics drops the car.
@@ -39,6 +44,8 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	if not _car.is_inside_tree():
+		return  # scene is being torn down
 	if _car.input.just_pressed("camera_toggle"):
 		if _chase.current:
 			_cockpit.current = true

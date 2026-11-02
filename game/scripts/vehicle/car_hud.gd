@@ -20,6 +20,10 @@ var road_flags: String = ""
 var instruction: String = ""
 var destination: String = ""
 var remaining_m: float = 0.0
+var imperial: bool = false
+## Seconds with the throttle down and no motion before the stuck hint shows.
+@export var stuck_after_s: float = 2.0
+var _stuck_timer := 0.0
 
 
 func _ready() -> void:
@@ -97,18 +101,20 @@ func _process(_delta: float) -> void:
 	_limit.text = "SPEED\nLIMIT\n%d" % limit_mph if limit_mph > 0 else "SPEED\nLIMIT\n--"
 	_road.text = road_name + ("   " + road_flags if road_flags != "" else "")
 	_turn.text = instruction
-	_dest.text = "Drive to %s (%s)" % [destination, _fmt(remaining_m)] if destination != "" else ""
+	_dest.text = "Drive to %s (%s)" % [destination, Units.distance(remaining_m, imperial)] if destination != "" else ""
 	_debug.text = "%s   gear %s   %4.0f rpm%s\nsteer %+.2f  thr %.2f  brk %.2f  clu %.2f   %s\nV camera  R reset  N new destination  Esc menu" % [
 		_car.spec.display_name, _car.gear_label(), d.rpm, "  STALLED" if d.stalled else "",
 		i.steering, i.throttle, i.brake, i.clutch,
 		"keyboard" if i.using_keyboard else ("wheel" if i.wheel_connected else "no input")]
+	if i.throttle > 0.3 and mph < 1.0:
+		_stuck_timer += _delta
+	else:
+		_stuck_timer = 0.0
 	if not (i.wheel_connected or i.using_keyboard):
 		_notice.text = "WHEEL DISCONNECTED"
 	elif d.gear == 0 and i.throttle > 0.2:
 		_notice.text = "IN NEUTRAL: SHIFT INTO GEAR"
+	elif _stuck_timer > stuck_after_s:
+		_notice.text = "STUCK?  Press R (wheel: reset button) to return to the road"
 	else:
 		_notice.text = ""
-
-
-static func _fmt(m: float) -> String:
-	return "%.1f km" % (m / 1000.0) if m >= 1000.0 else "%d m" % int(m)
