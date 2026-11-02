@@ -160,6 +160,10 @@ sources:
   # Overpass and USGS reject anonymous or library-default user agents.
   user_agent: "bend-drive-pipeline/0.1 (https://github.com/markpernotto; Facet Build, LLC)"
   overpass_url: https://overpass-api.de/api/interpreter
+  # Tried in order when the one above returns a server error (502/504 are common).
+  overpass_fallback_urls:
+    - https://overpass.kumi.systems/api/interpreter
+    - https://overpass.private.coffee/api/interpreter
   tnm_products_url: https://tnmaccess.nationalmap.gov/api/v1/products
   # Preferred first; falls back to the next dataset if the first has no coverage. The
   # 1/3 arc-second (about 10 m) product matches the terrain spacing and is ~400 MB per 1°

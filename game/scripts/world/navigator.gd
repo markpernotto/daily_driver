@@ -35,6 +35,7 @@ var _cum: PackedFloat32Array = PackedFloat32Array()  # cumulative distance per r
 var _maneuvers: Array = []  # [point index, text]
 var _announced: Dictionary = {}  # maneuver index → stage spoken (1 far, 2 near)
 var _imperial: bool = false
+var places: Places
 var _timer := 0.0
 var _arrived_timer := 0.0
 var _route_mesh: MeshInstance3D
@@ -47,6 +48,7 @@ func setup(tile_world: TileWorld, vehicle: Node3D) -> void:
 	car = vehicle
 	graph = RoadGraph.new(world.meta.get("graph", {}))
 	_imperial = Units.imperial(world)
+	places = Places.new(world)
 	_route_mesh = MeshInstance3D.new()
 	_route_mesh.layers = 1 << (MiniMap.MARKER_LAYER - 1)
 	add_child(_route_mesh)
@@ -82,17 +84,15 @@ func pick_destination() -> void:
 	instruction = "No reachable destination found"
 
 
-## Route to a named street (substring, case-insensitive). False if unknown or unreachable.
-func set_destination(name_contains: String) -> bool:
-	var idx := world.find_spawn(name_contains)
-	var sp: Dictionary = world.spawns()[idx]
-	if not (sp["name"] as String).containsn(name_contains):
+## Route to a street or address. False if unknown or unreachable.
+func set_destination(text: String) -> bool:
+	var place := places.resolve(text)
+	if place.is_empty():
 		return false
-	var p: Array = sp["position"]
-	var pos := Vector3(p[0], p[1], p[2])
+	var pos: Vector3 = place["position"]
 	if not _route_to(pos):
 		return false
-	destination_name = str(sp["name"])
+	destination_name = str(place["name"])
 	destination_pos = pos
 	_draw_destination()
 	destination_changed.emit(destination_name)
@@ -100,18 +100,9 @@ func set_destination(name_contains: String) -> bool:
 	return true
 
 
-## Street names matching the text, for a picker.
+## Street names and addresses matching the text, for a picker.
 func matching_streets(text: String, limit: int = 8) -> PackedStringArray:
-	var out := PackedStringArray()
-	if text.strip_edges() == "":
-		return out
-	for sp: Dictionary in world.spawns():
-		var n: String = sp["name"]
-		if n.containsn(text) and not out.has(n):
-			out.append(n)
-			if out.size() >= limit:
-				break
-	return out
+	return places.matches(text, limit)
 
 
 func _route_to(pos: Vector3) -> bool:

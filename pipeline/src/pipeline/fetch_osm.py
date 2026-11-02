@@ -70,12 +70,30 @@ def fetch_overpass(cfg: Config, force: bool = False) -> dict:
     cache = raw_dir / f"overpass_{key}.json"
     if cache.exists() and not force:
         return json.loads(cache.read_text())
-    url = cfg.raw["sources"]["overpass_url"]
-    headers = {"User-Agent": cfg.raw["sources"]["user_agent"]}
-    resp = requests.post(url, data={"data": query}, headers=headers, timeout=300)
-    resp.raise_for_status()
+    resp = overpass_post(cfg, query)
     cache.write_text(resp.text)
     return resp.json()
+
+
+def overpass_post(cfg: Config, query: str, timeout: int = 600) -> requests.Response:
+    """POST to the configured Overpass server, falling back through the mirrors on 5xx."""
+    src = cfg.raw["sources"]
+    headers = {"User-Agent": src["user_agent"]}
+    urls = [src["overpass_url"], *src.get("overpass_fallback_urls", [])]
+    last: Exception | None = None
+    for url in urls:
+        try:
+            resp = requests.post(url, data={"data": query}, headers=headers, timeout=timeout)
+            if resp.status_code >= 500:
+                print(f"overpass: {url} returned {resp.status_code}, trying the next mirror")
+                last = requests.HTTPError(f"{resp.status_code} from {url}", response=resp)
+                continue
+            resp.raise_for_status()
+            return resp
+        except requests.RequestException as exc:  # timeouts, connection errors
+            print(f"overpass: {url} failed ({exc.__class__.__name__}), trying the next mirror")
+            last = exc
+    raise RuntimeError(f"all Overpass servers failed: {last}")
 
 
 def parse_overpass(payload: dict, drivable: list[str], overrides: dict | None = None) -> OsmData:

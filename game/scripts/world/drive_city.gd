@@ -28,6 +28,9 @@ func _ready() -> void:
 	if Session.has_resume:
 		Session.has_resume = false
 		_car.reset_to(Session.resume_transform)
+	elif Session.start_request != "" and not _start_at(Session.start_request):
+		push_warning("No place matching '%s'; starting at the default street" % Session.start_request)
+		_car.reset_to(_world.spawn_transform(_world.default_spawn()))
 	else:
 		_car.reset_to(_world.spawn_transform(_world.default_spawn()))
 	process_mode = Node.PROCESS_MODE_ALWAYS  # so Esc still works while paused
@@ -37,7 +40,11 @@ func _ready() -> void:
 		if text == "":
 			_nav.pick_destination()
 		elif not _nav.set_destination(text):
-			_hud.call("toast", "No street matching '%s'" % text)
+			_hud.call("toast", "No street or address matching '%s'" % text)
+		_pause.hide_menu())
+	_pause.start_typed.connect(func(text: String) -> void:
+		if text != "" and not _start_at(text):
+			_hud.call("toast", "No street or address matching '%s'" % text)
 		_pause.hide_menu())
 	_minimap = MiniMap.new()
 	_minimap.target = _car
@@ -106,6 +113,20 @@ func _physics_process(_delta: float) -> void:
 		_hud.set("remaining_m", _nav.remaining_m)
 
 
+## Put the car on the road nearest a typed street or address, facing along it.
+func _start_at(text: String) -> bool:
+	var place := Places.new(_world).resolve(text)
+	if place.is_empty():
+		return false
+	var hit := _world.nearest_edge(place["position"])
+	if hit.is_empty():
+		return false
+	var dir: Vector3 = hit["dir"]
+	_car.reset_to(Transform3D(Basis.looking_at(dir, Vector3.UP), (hit["point"] as Vector3) + Vector3.UP * 0.6))
+	_hud.call("toast", "Starting at %s" % place["name"])
+	return true
+
+
 func _session_summary() -> String:
 	var counts := _rules.log.counts()
 	if counts.is_empty():
@@ -136,6 +157,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pause.hide_menu()
 		KEY_N:
 			_pause.ask_destination()
+		KEY_G:
+			_pause.ask_start()
 		KEY_V:
 			Session.cycle_vehicle()
 			Session.resume_transform = _car.global_transform

@@ -13,7 +13,6 @@ import json
 from dataclasses import dataclass, field
 
 import numpy as np
-import requests
 import shapely
 from shapely import STRtree
 from shapely.geometry import LineString, Polygon
@@ -30,6 +29,9 @@ class Scenery:
     trees: np.ndarray = field(default_factory=lambda: np.zeros((0, 2)))  # lat, lon
     woods: list[np.ndarray] = field(default_factory=list)  # rings latlon
     urban: list[np.ndarray] = field(default_factory=list)  # residential/park rings latlon
+    addresses: list[tuple[str, str, float, float]] = field(
+        default_factory=list
+    )  # number, street, lat, lon
 
 
 def build_query(cfg: Config) -> str:
@@ -39,6 +41,7 @@ def build_query(cfg: Config) -> str:
 (
   way["building"]({bbox});
   node["natural"="tree"]({bbox});
+  node["addr:housenumber"]({bbox});
   way["natural"~"^(wood|scrub)$"]({bbox});
   way["landuse"~"^(forest|orchard)$"]({bbox});
   way["landuse"~"^(residential|grass|meadow|cemetery)$"]({bbox});
@@ -58,10 +61,9 @@ def fetch_scenery(cfg: Config, force: bool = False) -> dict:
     cache = raw_dir / f"overpass_scenery_{key}.json"
     if cache.exists() and not force:
         return json.loads(cache.read_text())
-    url = cfg.raw["sources"]["overpass_url"]
-    headers = {"User-Agent": cfg.raw["sources"]["user_agent"]}
-    resp = requests.post(url, data={"data": query}, headers=headers, timeout=600)
-    resp.raise_for_status()
+    from pipeline.fetch_osm import overpass_post
+
+    resp = overpass_post(cfg, query)
     cache.write_text(resp.text)
     return resp.json()
 
@@ -69,12 +71,18 @@ def fetch_scenery(cfg: Config, force: bool = False) -> dict:
 def parse_scenery(payload: dict) -> Scenery:
     nodes: dict[int, tuple[float, float]] = {}
     tree_pts = []
+    addresses = []
     for el in payload.get("elements", []):
         if el.get("type") == "node":
             nodes[el["id"]] = (el["lat"], el["lon"])
-            if el.get("tags", {}).get("natural") == "tree":
+            tags = el.get("tags", {})
+            if tags.get("natural") == "tree":
                 tree_pts.append((el["lat"], el["lon"]))
-    out = Scenery(trees=np.array(tree_pts) if tree_pts else np.zeros((0, 2)))
+            if "addr:housenumber" in tags and "addr:street" in tags:
+                addresses.append(
+                    (tags["addr:housenumber"], tags["addr:street"], el["lat"], el["lon"])
+                )
+    out = Scenery(trees=np.array(tree_pts) if tree_pts else np.zeros((0, 2)), addresses=addresses)
     for el in payload.get("elements", []):
         if el.get("type") != "way":
             continue
@@ -87,6 +95,11 @@ def parse_scenery(payload: dict) -> Scenery:
         tags = el.get("tags", {})
         if "building" in tags:
             out.buildings.append((el["id"], ring, tags))
+            if "addr:housenumber" in tags and "addr:street" in tags:
+                c = ring.mean(axis=0)
+                out.addresses.append(
+                    (tags["addr:housenumber"], tags["addr:street"], float(c[0]), float(c[1]))
+                )
         elif tags.get("natural") in ("wood", "scrub") or tags.get("landuse") in (
             "forest",
             "orchard",
@@ -341,6 +354,23 @@ def tree_points(
     cell = max(2.0, float(tc.get("min_separation_m", 4.0)))
     _, first = np.unique(np.floor(all_pts / cell).astype(np.int64), axis=0, return_index=True)
     return all_pts[np.sort(first)]
+
+
+def address_table(scenery: Scenery, frame: LocalFrame) -> list[list]:
+    """[number, street, x, z] rows in Godot axes, deduplicated, for addresses.json."""
+    if not scenery.addresses:
+        return []
+    arr = np.array([[a[2], a[3]] for a in scenery.addresses])
+    en = frame.latlon_to_local(arr[:, 0], arr[:, 1])
+    seen = set()
+    out = []
+    for (num, street, _lat, _lon), e in zip(scenery.addresses, en, strict=True):
+        key = (num.strip().lower(), street.strip().lower())
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append([num.strip(), street.strip(), round(float(e[0]), 1), round(float(-e[1]), 1)])
+    return out
 
 
 def building_footprints(scenery: Scenery, frame: LocalFrame) -> list[np.ndarray]:

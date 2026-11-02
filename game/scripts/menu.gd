@@ -3,6 +3,9 @@ extends Control
 ## I input debug, Esc quit.
 
 var _status: Label
+var _entry: LineEdit
+var _matches: Label
+var _places: Places
 @onready var _input: DriverInput = $DriverInput
 
 
@@ -12,10 +15,23 @@ func _ready() -> void:
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(box)
 	var title := Label.new()
-	title.text = "BEND DRIVE\n\n  B  Drive the selected city\n  D  Drive (flat test plane)\n  V  Next vehicle\n  M  Next city\n  C  Calibrate wheel, pedals, shifter\n  I  Input debug\n  Esc  Quit\n"
+	title.text = "BEND DRIVE\n\n  B  Drive the selected city\n  S  Start from a street or address, then drive\n  D  Drive (flat test plane)\n  V  Next vehicle\n  M  Next city\n  C  Calibrate wheel, pedals, shifter\n  I  Input debug\n  Esc  Quit\n"
 	box.add_child(title)
 	_status = Label.new()
 	box.add_child(_status)
+	_entry = LineEdit.new()
+	_entry.placeholder_text = "Street or address (e.g. 680 SW Powerhouse Dr), then Enter"
+	_entry.custom_minimum_size = Vector2(620, 0)
+	_entry.visible = false
+	_entry.text_changed.connect(func(t: String) -> void:
+		_matches.text = "\n".join(_places.matches(t)) if _places else "")
+	_entry.text_submitted.connect(func(t: String) -> void:
+		Session.start_request = t.strip_edges()
+		get_tree().change_scene_to_file("res://scenes/drive_city.tscn"))
+	box.add_child(_entry)
+	_matches = Label.new()
+	_matches.modulate = Color(0.8, 0.9, 1.0)
+	box.add_child(_matches)
 
 
 func _process(_delta: float) -> void:
@@ -31,11 +47,25 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.is_pressed()):
 		return
+	if _entry.visible:
+		if (event as InputEventKey).keycode == KEY_ESCAPE:
+			_entry.visible = false
+			_matches.text = ""
+		return
 	match (event as InputEventKey).keycode:
 		KEY_D:
 			get_tree().change_scene_to_file("res://scenes/drive_flat.tscn")
 		KEY_B:
+			Session.start_request = ""
 			get_tree().change_scene_to_file("res://scenes/drive_city.tscn")
+		KEY_S:
+			var tw := TileWorld.new()
+			tw.city = Session.city
+			add_child(tw)  # loads tiles.json for the spawn list; freed with the menu
+			_places = Places.new(tw)
+			_entry.visible = true
+			_entry.text = ""
+			_entry.grab_focus()
 		KEY_V:
 			Session.cycle_vehicle()
 		KEY_M:

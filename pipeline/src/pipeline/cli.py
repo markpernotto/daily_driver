@@ -63,6 +63,13 @@ def cmd_build(cfg: Config, flat: bool) -> int:
         for name, mesh in extra.items():
             print(f"  {name}: {len(mesh[1])} triangles")
         layers.update(extra)
+        import json
+
+        rows = scen.address_table(sc, frame)
+        out_dir = cfg.path("out_dir")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "addresses.json").write_text(json.dumps({"addresses": rows}))
+        print(f"  addresses: {len(rows)}")
     out = export.write_tiles(cfg, frame, layers, graph, hf, cfg.path("out_dir"))
     print(f"wrote {out}")
     return 0

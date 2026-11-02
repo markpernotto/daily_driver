@@ -4,6 +4,7 @@ extends CanvasLayer
 ## without leaving the drive. Built in code so it needs no scene.
 
 signal destination_typed(text: String)
+signal start_typed(text: String)
 
 var _panel: PanelContainer
 var _text: Label
@@ -11,6 +12,7 @@ var _entry: LineEdit
 var _matches: Label
 var _box: VBoxContainer
 var _asking := false
+var _asking_start := false
 ## Set by the drive scene so the picker can show matching street names.
 var street_matcher: Callable
 
@@ -46,7 +48,10 @@ func _ready() -> void:
 	_entry.text_changed.connect(_on_typed)
 	_entry.text_submitted.connect(func(t: String) -> void:
 		_asking = false
-		destination_typed.emit(t.strip_edges()))
+		if _asking_start:
+			start_typed.emit(t.strip_edges())
+		else:
+			destination_typed.emit(t.strip_edges()))
 	_box.add_child(_entry)
 	_matches = Label.new()
 	_matches.add_theme_font_size_override("font_size", 18)
@@ -59,9 +64,17 @@ func is_asking() -> bool:
 
 
 ## Switch the panel to the destination prompt.
+## Switch the panel to the "move me to" prompt.
+func ask_start() -> void:
+	ask_destination()
+	_asking_start = true
+	_text.text = "GO TO (street or address, e.g. 680 SW Powerhouse Dr)"
+
+
 func ask_destination() -> void:
 	_asking = true
-	_text.text = "WHERE TO?"
+	_asking_start = false
+	_text.text = "WHERE TO? (street or address)"
 	_entry.visible = true
 	_entry.text = ""
 	_matches.text = ""
@@ -80,7 +93,8 @@ func show_menu(summary: String) -> void:
 	_matches.text = ""
 	_text.text = "PAUSED\n\n" \
 		+ "  Esc  Keep driving\n" \
-		+ "  N    New destination (type a street, or Enter for random)\n" \
+		+ "  N    New destination (street or address; Enter alone = random)\n" \
+		+ "  G    Go somewhere now (street or address)\n" \
 		+ "  V    Change vehicle (stay here)\n" \
 		+ "  C    Switch camera\n" \
 		+ "  R    Put me back on the road\n" \

@@ -20,6 +20,8 @@ static var _scanned := false
 ## the old one was instead of at the default spawn.
 static var resume_transform: Transform3D = Transform3D.IDENTITY
 static var has_resume: bool = false
+## Typed in the main menu: a street or address to start from ("" = the city default).
+static var start_request: String = ""
 
 
 ## Scan disk once and pick defaults (sedan, first city) when nothing is chosen yet.

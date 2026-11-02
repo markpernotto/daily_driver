@@ -6,6 +6,7 @@ from pipeline.config import Config
 from pipeline.projection import LocalFrame
 from pipeline.scenery import (
     Scenery,
+    address_table,
     building_height_m,
     building_meshes,
     curb_mesh,
@@ -55,17 +56,31 @@ def test_parse_and_mesh_scenery():
             {"type": "node", "id": 3, "lat": lat + 0.0001, "lon": lon + 0.0002},
             {"type": "node", "id": 4, "lat": lat + 0.0001, "lon": lon},
             {"type": "node", "id": 5, "lat": lat + 0.001, "lon": lon, "tags": {"natural": "tree"}},
+            {
+                "type": "node",
+                "id": 50,
+                "lat": lat + 0.0015,
+                "lon": lon,
+                "tags": {"addr:housenumber": "12", "addr:street": "Elm Street"},
+            },
             {"type": "node", "id": 6, "lat": lat + 0.002, "lon": lon},
             {"type": "node", "id": 7, "lat": lat + 0.002, "lon": lon + 0.002},
             {"type": "node", "id": 8, "lat": lat + 0.004, "lon": lon + 0.002},
             {"type": "node", "id": 9, "lat": lat + 0.004, "lon": lon},
-            {"type": "way", "id": 10, "nodes": [1, 2, 3, 4, 1], "tags": {"building": "house"}},
+            {
+                "type": "way",
+                "id": 10,
+                "nodes": [1, 2, 3, 4, 1],
+                "tags": {"building": "house", "addr:housenumber": "7", "addr:street": "Oak Ave"},
+            },
             {"type": "way", "id": 11, "nodes": [6, 7, 8, 9, 6], "tags": {"natural": "wood"}},
             {"type": "way", "id": 12, "nodes": [1, 2], "tags": {"building": "yes"}},  # open: skip
         ]
     }
     sc = parse_scenery(payload)
     assert len(sc.buildings) == 1 and len(sc.trees) == 1 and len(sc.woods) == 1
+    rows = address_table(sc, frame)
+    assert sorted(r[0] for r in rows) == ["12", "7"] and all(len(r) == 4 for r in rows)
     meshes = building_meshes(sc, frame, None, cfg.raw["buildings"])
     assert len(meshes) == 1 and meshes[0][0][:, 1].max() == 5.5
     # A road through the middle of the wood keeps trees off it.

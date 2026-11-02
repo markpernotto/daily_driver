@@ -25,6 +25,7 @@ In the menu:
 | Key | Does |
 | --- | --- |
 | B | Drive the selected city |
+| S | Type a street or address to start from, then drive |
 | D | Drive on a flat test plane |
 | V | Next vehicle (sedan, SUV, transit van, semi tractor, dump truck) |
 | M | Next city |
@@ -37,10 +38,13 @@ forward gear to drive or in reverse to back up. The keyboard still works for a f
 
 | Key | Does |
 | --- | --- |
-| Esc | Pause menu: keep driving, new destination, change vehicle where you are, switch camera, back on the road, main menu, quit |
+| Esc | Pause menu: keep driving, new destination, go somewhere now, change vehicle where you are, switch camera, back on the road, main menu, quit |
+| N | Type a destination street or address (Enter alone picks one at random) |
 | R | Put the car back on the nearest road |
 | V | Switch between the driver's seat and a chase view |
-| N | Pick a new destination |
+
+Addresses work like "680 SW Powerhouse Dr": abbreviations are fine. Only addresses that
+volunteers have mapped exist, about 3,000 in Bend, so a street name is the safer bet.
 
 What you see: your speed and the speed limit sign top right (your speed turns red when
 you're over), the street you're on and the next turn top left, a map in the corner with
