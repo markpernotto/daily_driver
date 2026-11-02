@@ -15,6 +15,8 @@ var _matches: Label
 var _box: VBoxContainer
 var _asking := false
 var _asking_start := false
+## A MapPicker is up over the menu; keys go to it.
+var _picker_open := false
 ## Set by the drive scene so the picker can show matching street names.
 var street_matcher: Callable
 
@@ -89,8 +91,8 @@ func _on_typed(text: String) -> void:
 		_matches.text = "\n".join(names)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not visible or not (event is InputEventKey and event.is_pressed() and not event.is_echo()):
+func _input(event: InputEvent) -> void:
+	if not visible or _picker_open or not (event is InputEventKey and event.is_pressed() and not event.is_echo()):
 		return
 	var key := (event as InputEventKey).keycode
 	if _asking:
@@ -107,8 +109,9 @@ func show_menu(summary: String) -> void:
 	_matches.text = ""
 	_text.text = "PAUSED   driving the %s\n\n" % (Session.vehicle.display_name if Session.vehicle else "?") \
 		+ "  Esc  Keep driving\n" \
-		+ "  N    New destination (street or address; Enter alone = random)\n" \
-		+ "  G    Go somewhere now (street or address)\n" \
+		+ "  N    New destination: pick it on the map\n" \
+		+ "  X    Random destination\n" \
+		+ "  G    Go somewhere now: pick it on the map\n" \
 		+ "  1-5  Change vehicle, stay here: " + Session.vehicle_menu_line() + "\n" \
 		+ "  C    Switch camera\n" \
 		+ "  R    Put me back on the road\n" \
@@ -117,8 +120,17 @@ func show_menu(summary: String) -> void:
 		+ ("\n" + summary if summary != "" else "")
 	visible = true
 	get_tree().paused = true
+	if DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
+		DisplayServer.tts_pause()
 
 
 func hide_menu() -> void:
 	visible = false
+	_picker_open = false
 	get_tree().paused = false
+	if DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
+		DisplayServer.tts_resume()
+
+
+func set_picker_open(open: bool) -> void:
+	_picker_open = open

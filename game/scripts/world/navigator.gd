@@ -89,10 +89,14 @@ func set_destination(text: String) -> bool:
 	var place := places.resolve(text)
 	if place.is_empty():
 		return false
-	var pos: Vector3 = place["position"]
+	return set_destination_position(place["position"], str(place["name"]))
+
+
+## Route to a point on the map (snapped to the nearest road). False if unreachable.
+func set_destination_position(pos: Vector3, name: String) -> bool:
 	if not _route_to(pos):
 		return false
-	destination_name = str(place["name"])
+	destination_name = name
 	destination_pos = pos
 	_draw_destination()
 	destination_changed.emit(destination_name)

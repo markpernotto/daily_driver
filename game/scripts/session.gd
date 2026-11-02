@@ -22,6 +22,8 @@ static var resume_transform: Transform3D = Transform3D.IDENTITY
 static var has_resume: bool = false
 ## Typed in the main menu: a street or address to start from ("" = the city default).
 static var start_request: String = ""
+## Chosen on the map in the main menu: start on the road nearest this point.
+static var start_position: Vector3 = Vector3.INF
 
 
 ## Scan disk once and pick defaults (sedan, first city) when nothing is chosen yet.

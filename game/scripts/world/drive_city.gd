@@ -35,6 +35,10 @@ func _ready() -> void:
 	if Session.has_resume:
 		Session.has_resume = false
 		_car.reset_to(Session.resume_transform)
+	elif Session.start_position != Vector3.INF:
+		var at := Session.start_position
+		Session.start_position = Vector3.INF
+		_start_at_position(at)
 	elif Session.start_request != "" and not _start_at(Session.start_request):
 		push_warning("No place matching '%s'; starting at the default street" % Session.start_request)
 		_car.reset_to(_world.spawn_transform(_world.default_spawn()))
@@ -58,6 +62,7 @@ func _ready() -> void:
 	_hud.add_child(_minimap)
 	MiniMap.exclude_from(_cockpit)
 	MiniMap.exclude_from(_chase)
+	_car.hide_wheels_from(_cockpit)
 	_nav = Navigator.new()
 	add_child(_nav)
 	_voice = VoiceGuide.new()
@@ -146,13 +151,36 @@ func _start_at(text: String) -> bool:
 	var place := Places.new(_world).resolve(text)
 	if place.is_empty():
 		return false
-	var hit := _world.nearest_edge(place["position"])
+	return _start_at_position(place["position"], str(place["name"]))
+
+
+func _start_at_position(pos: Vector3, name: String = "") -> bool:
+	var hit := _world.nearest_edge(pos)
 	if hit.is_empty():
 		return false
 	var dir: Vector3 = hit["dir"]
 	_car.reset_to(Transform3D(Basis.looking_at(dir, Vector3.UP), (hit["point"] as Vector3) + Vector3.UP * 0.6))
-	_hud.call("toast", "Starting at %s" % place["name"])
+	var label := name if name != "" else str(hit["edge"].get("name", "the road"))
+	_hud.call("toast", "Starting at %s" % label)
 	return true
+
+
+## Open the city map over the pause menu; `mode` is "destination" or "start".
+func _open_map(mode: String) -> void:
+	var picker := MapPicker.new()
+	picker.car_position = _car.global_position
+	picker.destination = _nav.destination_pos if _nav.destination_name != "" else Vector3.INF
+	add_child(picker)
+	picker.open(_world, "WHERE TO?" if mode == "destination" else "GO TO")
+	_pause.set_picker_open(true)
+	picker.picked.connect(func(pos: Vector3, name: String) -> void:
+		if mode == "destination":
+			if not _nav.set_destination_position(pos, name):
+				_hud.call("toast", "Can't find a route to %s" % name)
+		else:
+			_start_at_position(pos, name)
+		_pause.hide_menu())
+	picker.cancelled.connect(func() -> void: _pause.set_picker_open(false))
 
 
 func _session_summary() -> String:
@@ -172,7 +200,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.is_pressed() and not event.is_echo():
 		if (event as InputEventKey).keycode == KEY_N:
 			_pause.show_menu(_session_summary())
-			_pause.ask_destination()
+			_open_map("destination")
 
 
 ## Keys from the pause menu. Runs while the tree is paused (signals are not paused).
@@ -183,9 +211,12 @@ func _on_pause_key(key: int) -> void:
 		KEY_ESCAPE:
 			_pause.hide_menu()
 		KEY_N:
-			_pause.ask_destination()
+			_open_map("destination")
+		KEY_X:
+			_nav.pick_destination()
+			_pause.hide_menu()
 		KEY_G:
-			_pause.ask_start()
+			_open_map("start")
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 			if Session.choose_vehicle(key - KEY_0):
 				Session.resume_transform = _car.global_transform

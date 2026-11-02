@@ -91,6 +91,17 @@ func _apply_geometry() -> void:
 	_build_trim(mat)
 
 
+## Render layer for the wheel meshes; the driver's camera leaves it out (you cannot see
+## your own wheels from the seat, and a steered one pokes out past the body box).
+const WHEEL_LAYER := 3
+
+
+func hide_wheels_from(camera: Camera3D) -> void:
+	for w in [$WheelFL, $WheelFR, $WheelRL, $WheelRR]:
+		(w.get_node("Mesh") as MeshInstance3D).layers = 1 << (WHEEL_LAYER - 1)
+	camera.set_cull_mask_value(WHEEL_LAYER, false)
+
+
 ## From the seat you see one thing of the car: a hood that slopes down to the nose, one
 ## piece, full width. (Pillars, mirrors, dash and a steering wheel were tried and Mark
 ## found them distracting; the real wheel is in his hands anyway.)

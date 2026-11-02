@@ -15,7 +15,7 @@ func _ready() -> void:
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(box)
 	var title := Label.new()
-	title.text = "BEND DRIVE\n\n  B  Drive the selected city\n  S  Start from a street or address, then drive\n  D  Drive (flat test plane)\n  1-5  Choose vehicle   (V next)\n  M  Next city\n  C  Calibrate wheel, pedals, shifter\n  I  Input debug\n  Esc  Quit\n"
+	title.text = "BEND DRIVE\n\n  B  Drive the selected city\n  S  Pick a starting point on the map, then drive\n  D  Drive (flat test plane)\n  1-5  Choose vehicle   (V next)\n  M  Next city\n  C  Calibrate wheel, pedals, shifter\n  I  Input debug\n  Esc  Quit\n"
 	box.add_child(title)
 	_status = Label.new()
 	box.add_child(_status)
@@ -61,11 +61,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_S:
 			var tw := TileWorld.new()
 			tw.city = Session.city
-			add_child(tw)  # loads tiles.json for the spawn list; freed with the menu
-			_places = Places.new(tw)
-			_entry.visible = true
-			_entry.text = ""
-			_entry.grab_focus()
+			add_child(tw)  # loads tiles.json for the map; freed with the menu
+			var picker := MapPicker.new()
+			add_child(picker)
+			picker.open(tw, "START WHERE?")
+			picker.picked.connect(func(pos: Vector3, _name: String) -> void:
+				Session.start_position = pos
+				Session.start_request = ""
+				get_tree().change_scene_to_file("res://scenes/drive_city.tscn"))
 		KEY_V:
 			Session.cycle_vehicle()
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
