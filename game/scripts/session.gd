@@ -16,6 +16,10 @@ static var city: String = ""
 static var vehicle_paths: PackedStringArray = []
 static var city_ids: PackedStringArray = []
 static var _scanned := false
+## Set by the pause menu before reloading the drive scene so the new vehicle appears where
+## the old one was instead of at the default spawn.
+static var resume_transform: Transform3D = Transform3D.IDENTITY
+static var has_resume: bool = false
 
 
 ## Scan disk once and pick defaults (sedan, first city) when nothing is chosen yet.

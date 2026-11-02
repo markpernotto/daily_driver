@@ -16,6 +16,7 @@ var _minimap: MiniMap
 var _nav: Navigator
 var _voice: VoiceGuide
 var _rules: RulesEngine
+var _pause: PauseMenu
 
 
 func _ready() -> void:
@@ -23,7 +24,14 @@ func _ready() -> void:
 	if not _world.has_map():
 		get_tree().change_scene_to_file.call_deferred("res://scenes/menu.tscn")
 		return
-	_car.reset_to(_world.spawn_transform(_world.default_spawn()))
+	if Session.has_resume:
+		Session.has_resume = false
+		_car.reset_to(Session.resume_transform)
+	else:
+		_car.reset_to(_world.spawn_transform(_world.default_spawn()))
+	process_mode = Node.PROCESS_MODE_ALWAYS  # so Esc still works while paused
+	_pause = PauseMenu.new()
+	add_child(_pause)
 	_minimap = MiniMap.new()
 	_minimap.target = _car
 	_hud.add_child(_minimap)
@@ -53,15 +61,15 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if not _car.is_inside_tree():
-		return  # scene is being torn down
+	if not _car.is_inside_tree() or get_tree().paused:
+		return  # scene is being torn down, or the pause menu is up
 	if _car.input.just_pressed("camera_toggle"):
 		if _chase.current:
 			_cockpit.current = true
 		else:
 			_chase.current = true
 	if _car.input.just_pressed("menu"):
-		get_tree().change_scene_to_file("res://scenes/menu.tscn")
+		_pause.show_menu(_session_summary())
 	_label_timer -= _delta
 	if _label_timer <= 0.0:
 		_label_timer = road_label_interval_s
@@ -84,7 +92,48 @@ func _physics_process(_delta: float) -> void:
 		_hud.set("remaining_m", _nav.remaining_m)
 
 
+func _session_summary() -> String:
+	var counts := _rules.log.counts()
+	if counts.is_empty():
+		return "No infractions this drive."
+	var lines := "This drive:"
+	for rule in counts:
+		lines += "\n  %s: %d" % [str(rule).replace("_", " "), counts[rule]]
+	return lines
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.is_pressed() and not event.is_echo():
-		if (event as InputEventKey).keycode == KEY_N:
+	if not (event is InputEventKey and event.is_pressed() and not event.is_echo()):
+		return
+	var key := (event as InputEventKey).keycode
+	if not get_tree().paused:
+		if key == KEY_N:
 			_nav.pick_destination()
+		return
+	# Pause menu keys.
+	match key:
+		KEY_ESCAPE:
+			_pause.hide_menu()
+		KEY_N:
+			_nav.pick_destination()
+			_pause.hide_menu()
+		KEY_V:
+			Session.cycle_vehicle()
+			Session.resume_transform = _car.global_transform
+			Session.has_resume = true
+			_pause.hide_menu()
+			get_tree().reload_current_scene()
+		KEY_C:
+			if _chase.current:
+				_cockpit.current = true
+			else:
+				_chase.current = true
+			_pause.hide_menu()
+		KEY_R:
+			_car.reset_to(_world.nearest_road_transform(_car.global_position))
+			_pause.hide_menu()
+		KEY_M:
+			_pause.hide_menu()
+			get_tree().change_scene_to_file("res://scenes/menu.tscn")
+		KEY_Q:
+			get_tree().quit()

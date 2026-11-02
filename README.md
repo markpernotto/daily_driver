@@ -37,10 +37,10 @@ forward gear to drive or in reverse to back up. The keyboard still works for a f
 
 | Key | Does |
 | --- | --- |
+| Esc | Pause menu: keep driving, new destination, change vehicle where you are, switch camera, back on the road, main menu, quit |
 | R | Put the car back on the nearest road |
 | V | Switch between the driver's seat and a chase view |
 | N | Pick a new destination |
-| Esc | Back to the menu |
 
 What you see: your speed and the speed limit sign top right (your speed turns red when
 you're over), the street you're on and the next turn top left, a map in the corner with
