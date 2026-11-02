@@ -18,7 +18,8 @@ roads:
   densify_m: 5.0         # centerline sample spacing
   smooth_window: 7       # odd number of samples for the moving-average height smoother
   lift_m: 0.15           # ribbon height above terrain
-  lane_width_m: 3.5
+  lane_width_m: 3.6
+  shoulder_m: 1.0        # paved shoulder / gutter each side, added to lanes-based widths
   # Z-fighting offsets by class, millimeters, added to lift_m. Higher class draws on top.
   class_offset_mm:
     motorway: 6
@@ -29,21 +30,23 @@ roads:
     residential: 1
     unclassified: 1
     service: 0
-  # Default width when neither `width` nor `lanes` is tagged.
+  # Width when neither `width` nor `lanes` is tagged, and the floor when `lanes` gives less
+  # (an OSM dual carriageway tagged lanes=1 is still a full carriageway with shoulders).
+  # US street standards: Bend local streets are 28 to 36 ft curb to curb.
   default_width_m:
-    motorway: 14
-    trunk: 12
-    primary: 12
-    secondary: 10
-    tertiary: 9
-    residential: 7
-    unclassified: 7
-    service: 5
-    motorway_link: 7
-    trunk_link: 7
-    primary_link: 7
-    secondary_link: 7
-    tertiary_link: 7
+    motorway: 15
+    trunk: 13
+    primary: 13
+    secondary: 12
+    tertiary: 11
+    residential: 9.5
+    unclassified: 8.5
+    service: 5.5
+    motorway_link: 8
+    trunk_link: 8
+    primary_link: 8
+    secondary_link: 8
+    tertiary_link: 8
   # Fallback limits in mph used when OSM has no maxspeed. Converted to m/s in code.
   # Cities override these with their state's statutory defaults.
   default_maxspeed_mph:

@@ -86,14 +86,19 @@ def parse_maxspeed_mps(value: str | None) -> float | None:
 
 
 def road_width_m(way: Way, roads_cfg: dict) -> float:
-    """`width` tag, else lanes × lane width, else per-class default, else residential default."""
+    """`width` tag, else lanes × lane width + shoulders (never under the class default),
+    else per-class default, else residential default."""
     w = parse_length_m(way.tags.get("width"))
     if w is not None and w > 0:
         return w
-    if way.lanes:
-        return way.lanes * float(roads_cfg["lane_width_m"])
     defaults = roads_cfg["default_width_m"]
-    return float(defaults.get(way.highway, defaults["residential"]))
+    default = float(defaults.get(way.highway, defaults["residential"]))
+    if way.lanes:
+        lanes_w = way.lanes * float(roads_cfg["lane_width_m"]) + 2.0 * float(
+            roads_cfg.get("shoulder_m", 0.0)
+        )
+        return max(lanes_w, default)
+    return default
 
 
 def road_maxspeed_mps(way: Way, roads_cfg: dict) -> float:

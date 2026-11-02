@@ -39,10 +39,12 @@ def test_parse_maxspeed():
 def test_width_rules(cfg):
     rc = cfg.roads
     assert road_width_m(Way(1, "residential", [1, 2], {"width": "9"}), rc) == 9
-    assert road_width_m(Way(1, "residential", [1, 2], {"lanes": "4"}), rc) == 14
-    assert road_width_m(Way(1, "primary", [1, 2]), rc) == 12
-    assert road_width_m(Way(1, "residential", [1, 2]), rc) == 7
-    assert road_width_m(Way(1, "weird_class", [1, 2]), rc) == 7
+    # lanes × 3.6 + two 1.0 m shoulders, floored at the class default.
+    assert road_width_m(Way(1, "residential", [1, 2], {"lanes": "4"}), rc) == pytest.approx(16.4)
+    assert road_width_m(Way(1, "secondary", [1, 2], {"lanes": "1"}), rc) == 12
+    assert road_width_m(Way(1, "primary", [1, 2]), rc) == 13
+    assert road_width_m(Way(1, "residential", [1, 2]), rc) == 9.5
+    assert road_width_m(Way(1, "weird_class", [1, 2]), rc) == 9.5
 
 
 def test_maxspeed_defaults(cfg):
