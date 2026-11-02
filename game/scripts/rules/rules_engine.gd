@@ -1,0 +1,316 @@
+class_name RulesEngine
+extends Node
+## Watches the car against the road graph and the traffic-control data in tiles.json and
+## emits structured infraction events: speeding, stop signs, yields, roundabout entry
+## speed and exit signal, turning without a signal, wrong way on a one-way, turn
+## restrictions. Thresholds come from RulesConfig and are written into every event.
+
+signal infraction(event: Dictionary)
+signal notice(text: String)
+
+const MPH := 2.23694
+
+var config: RulesConfig
+var world: TileWorld
+var car: CarController
+var log: InfractionLog
+
+var _timer := 0.0
+var _edge_index := -1
+var _edge: Dictionary = {}
+var _edge_dir := 1  # +1 travelling with the edge's node order, -1 against
+var _speeding_s := 0.0
+var _speeding_max := 0.0
+var _speeding_limit := 0
+var _wrong_way_s := 0.0
+var _recent: Dictionary = {}  # rule@place → time
+var _heading_hist: Array = []  # [time, yaw]
+var _left_hist: Array = []   # times the left indicator was on
+var _right_hist: Array = []
+var _in_roundabout := false
+var _controls_by_node: Dictionary = {}  # node id → control dict
+var _ways_at_node: Dictionary = {}      # node id → Array of edge indices
+var _stop_watch: Dictionary = {}        # control node id → {min_mph, armed}
+var _restrictions_from: Dictionary = {} # from edge osm id → Array of restrictions
+var _edge_by_osm: Dictionary = {}       # osm way id → edge index
+var _last_edges: Array = []            # recent [edge index, via node] transitions
+
+
+func setup(tile_world: TileWorld, vehicle: CarController, cfg: RulesConfig) -> void:
+	world = tile_world
+	car = vehicle
+	config = cfg
+	log = InfractionLog.new(world.city, car.spec.display_name)
+	var graph: Dictionary = world.meta.get("graph", {})
+	var edges: Array = graph.get("edges", [])
+	for i in edges.size():
+		var e: Dictionary = edges[i]
+		_edge_by_osm[int(e["id"])] = i
+		for nid in e["nodes"]:
+			var key := int(nid)
+			if not _ways_at_node.has(key):
+				_ways_at_node[key] = []
+			(_ways_at_node[key] as Array).append(i)
+	for c: Dictionary in graph.get("controls", []):
+		_controls_by_node[int(c["node"])] = c
+	for r: Dictionary in graph.get("restrictions", []):
+		var frm := int(r.get("from_way", r.get("frm", -1)))
+		if not _restrictions_from.has(frm):
+			_restrictions_from[frm] = []
+		(_restrictions_from[frm] as Array).append(r)
+
+
+func _physics_process(delta: float) -> void:
+	if car == null or not car.is_inside_tree():
+		return
+	_timer -= delta
+	if _timer > 0.0:
+		return
+	var dt := config.tick_interval_s
+	_timer = dt
+	var now := Time.get_ticks_msec() / 1000.0
+	var pos := car.global_position
+	var mph := car.speed_mps * MPH  # signed: forward positive
+	var hit := world.nearest_edge(pos)
+	if hit.is_empty():
+		return
+	_track_edge(hit, now)
+	_record_indicators(now)
+	_record_heading(now)
+	_check_speed(dt, mph, now, pos)
+	_check_wrong_way(dt, hit, mph, now, pos)
+	_check_stops(hit, mph, now, pos)
+	_check_roundabout(mph, now, pos)
+
+
+# ---------------------------------------------------------------- bookkeeping
+
+func _track_edge(hit: Dictionary, now: float) -> void:
+	var e: Dictionary = hit["edge"]
+	var idx: int = _edge_by_osm.get(int(e["id"]), -1)
+	var dir: Vector3 = hit["dir"]
+	var forward := -car.global_transform.basis.z
+	_edge_dir = 1 if dir.dot(forward) >= 0.0 else -1
+	if idx != _edge_index:
+		var via := _shared_node(_edge_index, idx)
+		if _edge_index >= 0 and via >= 0:
+			_last_edges.append([_edge_index, via, idx, now])
+			if _last_edges.size() > 6:
+				_last_edges.pop_front()
+			_check_turn_restriction(_edge_index, via, idx, now)
+			_check_turn_signal(via, now)
+		_edge_index = idx
+		_edge = e
+		_speeding_limit = roundi(float(e.get("maxspeed_mps", 0.0)) * MPH)
+
+
+func _shared_node(a: int, b: int) -> int:
+	if a < 0 or b < 0:
+		return -1
+	var na: Array = world.meta["graph"]["edges"][a]["nodes"]
+	var nb: Array = world.meta["graph"]["edges"][b]["nodes"]
+	for n in na:
+		if nb.has(n):
+			return int(n)
+	return -1
+
+
+func _record_indicators(now: float) -> void:
+	if car.input.pressed("indicator_left"):
+		_left_hist.append(now)
+	if car.input.pressed("indicator_right"):
+		_right_hist.append(now)
+	while not _left_hist.is_empty() and now - _left_hist[0] > 10.0:
+		_left_hist.pop_front()
+	while not _right_hist.is_empty() and now - _right_hist[0] > 10.0:
+		_right_hist.pop_front()
+
+
+func _signalled(hist: Array, now: float, window: float) -> bool:
+	for t in hist:
+		if now - t <= window:
+			return true
+	return false
+
+
+func _record_heading(now: float) -> void:
+	_heading_hist.append([now, car.global_transform.basis.get_euler().y])
+	while not _heading_hist.is_empty() and now - _heading_hist[0][0] > 6.0:
+		_heading_hist.pop_front()
+
+
+func _heading_change(now: float, window: float) -> float:
+	var total := 0.0
+	var prev := NAN
+	for h in _heading_hist:
+		if now - h[0] > window:
+			continue
+		if not is_nan(prev):
+			total += wrapf(h[1] - prev, -PI, PI)
+		prev = h[1]
+	return rad_to_deg(total)
+
+
+func _emit(rule: String, severity: String, text: String, extra: Dictionary, now: float, pos: Vector3) -> void:
+	var key := "%s@%d_%d" % [rule, int(pos.x / 20.0), int(pos.z / 20.0)]
+	if now - float(_recent.get(key, -1000.0)) < config.repeat_suppress_s:
+		return
+	_recent[key] = now
+	var ev := {
+		"type": "infraction", "rule": rule, "severity": severity, "text": text,
+		"road": str(_edge.get("name", "")), "speed_mph": snappedf(absf(car.speed_mps) * MPH, 0.1),
+		"limit_mph": _speeding_limit, "position": [snappedf(pos.x, 0.1), snappedf(pos.y, 0.1), snappedf(pos.z, 0.1)],
+	}
+	ev.merge(extra)
+	log.write(ev)
+	infraction.emit(ev)
+	notice.emit(text)
+
+
+# ---------------------------------------------------------------- rules
+
+func _check_speed(dt: float, mph: float, now: float, pos: Vector3) -> void:
+	if _speeding_limit <= 0:
+		return
+	if absf(mph) > _speeding_limit + config.speed_grace_mph:
+		_speeding_s += dt
+		_speeding_max = maxf(_speeding_max, absf(mph))
+		if _speeding_s >= config.speed_sustain_s:
+			_emit("speeding", "minor" if _speeding_max < _speeding_limit + 10 else "major",
+				"SPEEDING: %d in a %d" % [int(_speeding_max), _speeding_limit],
+				{"max_mph": snappedf(_speeding_max, 0.1), "grace_mph": config.speed_grace_mph, "sustain_s": config.speed_sustain_s}, now, pos)
+			_speeding_s = 0.0
+			_speeding_max = 0.0
+	else:
+		_speeding_s = 0.0
+		_speeding_max = 0.0
+
+
+func _check_wrong_way(dt: float, hit: Dictionary, mph: float, now: float, pos: Vector3) -> void:
+	var oneway := int(_edge.get("oneway", 0))
+	if oneway == 0 or absf(mph) < 2.0 or float(hit["distance"]) > 8.0:
+		_wrong_way_s = 0.0
+		return
+	var travel := _edge_dir * (1 if mph >= 0.0 else -1)
+	if travel != oneway:
+		_wrong_way_s += dt
+		if _wrong_way_s >= config.wrong_way_sustain_s:
+			_emit("wrong_way", "major", "WRONG WAY on a one-way street", {"sustain_s": config.wrong_way_sustain_s}, now, pos)
+			_wrong_way_s = 0.0
+	else:
+		_wrong_way_s = 0.0
+
+
+## Stop signs and yields: watch the approach window before each control node on the current
+## edge and judge the minimum speed once the car is past it.
+func _check_stops(hit: Dictionary, mph: float, now: float, pos: Vector3) -> void:
+	if _edge.is_empty():
+		return
+	var pts: Array = _edge["points"]
+	var nodes: Array = _edge["nodes"]
+	var forward := -car.global_transform.basis.z
+	for i in mini(pts.size(), nodes.size()):
+		var nid := int(nodes[i])
+		if not _controls_by_node.has(nid):
+			continue
+		var c: Dictionary = _controls_by_node[nid]
+		var kind := str(c.get("type", ""))
+		if kind != "stop" and kind != "give_way":
+			continue
+		if not _applies(c, nid):
+			continue
+		var npos := Vector3(pts[i][0], pts[i][1], pts[i][2])
+		var to_node := npos - pos
+		to_node.y = 0.0
+		var ahead := to_node.dot(forward)  # positive: node still ahead
+		var dist := to_node.length()
+		var w: Dictionary = _stop_watch.get(nid, {"min_mph": INF, "armed": false, "seen": 0.0})
+		if ahead > 0.0 and dist <= config.stop_zone_before_m and dist > 0.5:
+			w["armed"] = true
+			w["min_mph"] = minf(w["min_mph"], absf(mph))
+			w["seen"] = now
+		elif w["armed"] and ahead <= 0.0 and dist >= config.stop_zone_after_m:
+			w["armed"] = false
+			var min_mph: float = w["min_mph"]
+			if kind == "stop" and min_mph > config.stop_speed_mph:
+				_emit("stop_sign", "major", "RAN THE STOP SIGN (slowest %d mph)" % int(min_mph),
+					{"min_mph": snappedf(min_mph, 0.1), "stop_speed_mph": config.stop_speed_mph, "node": nid}, now, pos)
+			elif kind == "give_way" and min_mph > config.yield_speed_mph:
+				_emit("yield", "minor", "DID NOT SLOW FOR THE YIELD (slowest %d mph)" % int(min_mph),
+					{"min_mph": snappedf(min_mph, 0.1), "yield_speed_mph": config.yield_speed_mph, "node": nid}, now, pos)
+			w["min_mph"] = INF
+		elif w["armed"] and now - float(w["seen"]) > 20.0:
+			w["armed"] = false
+			w["min_mph"] = INF
+		_stop_watch[nid] = w
+
+
+## Does this stop/yield apply to a car on the current edge, travelling the way it is?
+func _applies(c: Dictionary, nid: int) -> bool:
+	var direction := str(c.get("direction", ""))
+	if direction == "forward":
+		return _edge_dir == 1
+	if direction == "backward":
+		return _edge_dir == -1
+	if str(c.get("stop", "")) == "all":
+		return true
+	var ways: Array = _ways_at_node.get(nid, [])
+	if ways.size() <= 1:
+		return true
+	# Shared junction node with no direction: the sign belongs to the minor street.
+	var my_rank := _class_rank(str(_edge.get("highway", "")))
+	for i in ways:
+		if i == _edge_index:
+			continue
+		if _class_rank(str(world.meta["graph"]["edges"][i].get("highway", ""))) < my_rank:
+			return true
+	return false
+
+
+static func _class_rank(h: String) -> int:
+	const ORDER := ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "service"]
+	var base := h.replace("_link", "")
+	var i := ORDER.find(base)
+	return i if i >= 0 else ORDER.size()
+
+
+func _check_roundabout(mph: float, now: float, pos: Vector3) -> void:
+	var rb := bool(_edge.get("roundabout", false))
+	if rb and not _in_roundabout:
+		_in_roundabout = true
+		if absf(mph) > config.roundabout_entry_mph:
+			_emit("roundabout_speed", "minor", "TOO FAST INTO THE ROUNDABOUT (%d mph)" % int(absf(mph)),
+				{"entry_mph": config.roundabout_entry_mph}, now, pos)
+	elif not rb and _in_roundabout:
+		_in_roundabout = false
+		if not _signalled(_right_hist, now, config.exit_signal_window_s):
+			_emit("roundabout_signal", "minor", "NO RIGHT SIGNAL LEAVING THE ROUNDABOUT",
+				{"window_s": config.exit_signal_window_s}, now, pos)
+
+
+func _check_turn_signal(via: int, now: float) -> void:
+	if _in_roundabout:
+		return
+	var change := _heading_change(now, config.turn_signal_window_s)
+	if absf(change) < config.turn_signal_angle_deg:
+		return
+	var left := change > 0.0
+	var hist := _left_hist if left else _right_hist
+	if not _signalled(hist, now, config.turn_signal_window_s + 1.0):
+		_emit("no_signal", "minor", "TURNED %s WITHOUT SIGNALLING" % ("LEFT" if left else "RIGHT"),
+			{"heading_change_deg": snappedf(change, 0.1), "node": via}, now, car.global_position)
+
+
+func _check_turn_restriction(from_idx: int, via: int, to_idx: int, now: float) -> void:
+	var edges: Array = world.meta["graph"]["edges"]
+	var from_id := int(edges[from_idx]["id"])
+	var to_id := int(edges[to_idx]["id"])
+	for r: Dictionary in _restrictions_from.get(from_id, []):
+		if int(r.get("via_node", r.get("via", -1))) != via:
+			continue
+		var kind := str(r.get("kind", ""))
+		var r_to := int(r.get("to_way", r.get("to", -1)))
+		if kind.begins_with("no_") and r_to == to_id:
+			_emit("turn_restriction", "major", "ILLEGAL TURN (%s)" % kind.replace("_", " "), {"restriction": r.get("osm_id", r.get("id", 0))}, now, car.global_position)
+		elif kind.begins_with("only_") and r_to != to_id:
+			_emit("turn_restriction", "major", "ILLEGAL TURN (%s)" % kind.replace("_", " "), {"restriction": r.get("osm_id", r.get("id", 0))}, now, car.global_position)

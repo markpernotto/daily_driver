@@ -1,0 +1,36 @@
+class_name RulesConfig
+extends Resource
+## Every rules threshold, so each infraction can be logged with the numbers it was judged by.
+## Instance: res://resources/rules.tres.
+
+@export_group("Speed")
+## Over the limit by more than this, for longer than speed_sustain_s, is speeding.
+@export var speed_grace_mph: float = 3.0
+@export var speed_sustain_s: float = 3.0
+
+@export_group("Stops and yields")
+## Below this the car counts as stopped.
+@export var stop_speed_mph: float = 1.5
+## The approach window along the road before a stop/yield node that is examined.
+@export var stop_zone_before_m: float = 14.0
+## Past the node by this much the check is settled.
+@export var stop_zone_after_m: float = 4.0
+## Through a yield faster than this, with no stop, is failing to yield (no traffic yet).
+@export var yield_speed_mph: float = 12.0
+
+@export_group("Roundabouts")
+@export var roundabout_entry_mph: float = 20.0
+## Right indicator must be on within this long before leaving the roundabout.
+@export var exit_signal_window_s: float = 2.5
+
+@export_group("Turns and one-way")
+## Heading change at a junction above this is a turn that needs a signal.
+@export var turn_signal_angle_deg: float = 40.0
+@export var turn_signal_window_s: float = 4.0
+## Travelling against a one-way edge for longer than this is wrong-way driving.
+@export var wrong_way_sustain_s: float = 1.5
+
+@export_group("Housekeeping")
+@export var tick_interval_s: float = 0.1
+## Same rule at the same place within this many seconds is one event, not two.
+@export var repeat_suppress_s: float = 8.0

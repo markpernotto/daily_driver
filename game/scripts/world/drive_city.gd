@@ -15,6 +15,7 @@ var _label_timer: float = 0.0
 var _minimap: MiniMap
 var _nav: Navigator
 var _voice: VoiceGuide
+var _rules: RulesEngine
 
 
 func _ready() -> void:
@@ -35,6 +36,14 @@ func _ready() -> void:
 	_nav.announce.connect(func(text: String) -> void: _voice.say(text))
 	_nav.setup(_world, _car)
 	_hud.set("imperial", Units.imperial(_world))
+	_rules = RulesEngine.new()
+	add_child(_rules)
+	_rules.setup(_world, _car, load("res://resources/rules.tres"))
+	_rules.notice.connect(func(text: String) -> void:
+		_hud.call("toast", text)
+		_hud.call("set_score", _rules.log.counts())
+		_voice.say(text.capitalize(), true))
+	print("rules: logging to %s" % _rules.log.path)
 	_car.reset_requested.connect(func() -> void:
 		_car.reset_to(_world.nearest_road_transform(_car.global_position)))
 	# Let the first tiles load before physics drops the car.

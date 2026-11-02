@@ -139,3 +139,26 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   tree LOD or culling; noted for Phase 4.
 - Sedan: eye 0.25 m closer to the windshield and hood 5 cm lower (Mark: "front a little
   long for comfort").
+
+## Third drive feedback and Phase 6 start (2026-11-02)
+
+- Distances in the city's units: `units: imperial` in `cities/<id>.yaml` reaches
+  `tiles.json`; the HUD and the spoken prompts say feet and miles in Bend and Shreveport.
+- Trees among the buildings: residential, park, grass and cemetery areas filled at 22 m,
+  street trees every 24 m on both sides of residential, tertiary and unclassified streets,
+  2 m clear of footprints. Bend has about 470k trees now (418 MB of tiles).
+- Spoken directions through the OS text-to-speech (`VoiceGuide`), each maneuver at 250 m
+  and 60 m, plus arrivals, new destinations and rules toasts. Mark may record his own
+  clips later; phrases are fixed strings for that reason.
+- "Stuck?" hint after 2 s of throttle with no motion; the scene-change errors from Mark's
+  log silenced.
+- Car trim from the seat: sloping hood, fenders, mirrors, dash, A-pillars, tinted
+  windshield and a steering wheel that turns with the real one (`CarSpec.hood_drop_m`).
+- README rewritten for someone who wants to drive it, not build it.
+- Phase 6 begins: `RulesEngine` with `RulesConfig` (`resources/rules.tres`) and a JSONL
+  session log under `user://sessions/`. Rules: speeding (grace 3 mph, 3 s), stop signs
+  (min speed through a 14 m approach window above 1.5 mph), yields (above 12 mph),
+  roundabout entry speed (20 mph) and right signal on exit, turning without a signal
+  (40 degrees in 4 s), wrong way on a one-way (1.5 s), turn restrictions from OSM.
+  HUD toast and running count; `tests/rules_test.gd` runs a stop sign, stops properly,
+  and speeds on Northeast Revere Avenue: PASS. Signals, lessons and scoring are next.

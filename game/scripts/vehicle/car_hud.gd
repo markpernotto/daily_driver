@@ -12,6 +12,10 @@ var _turn: Label
 var _dest: Label
 var _debug: Label
 var _notice: Label
+var _toast: Label
+var _score: Label
+var _toast_timer := 0.0
+@export var toast_seconds: float = 4.0
 
 ## Set by the drive scene each update.
 var road_name: String = ""
@@ -74,6 +78,27 @@ func _ready() -> void:
 	_debug.add_theme_font_size_override("font_size", 14)
 	_debug.modulate = Color(1, 1, 1, 0.8)
 	add_child(_debug)
+	# Rules toast, top center, and the running infraction count under the speed.
+	_toast = Label.new()
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_toast.offset_top = 90
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.add_theme_font_size_override("font_size", 34)
+	_toast.add_theme_color_override("font_color", Color(1.0, 0.45, 0.3))
+	_toast.add_theme_color_override("font_outline_color", Color.BLACK)
+	_toast.add_theme_constant_override("outline_size", 8)
+	add_child(_toast)
+	_score = Label.new()
+	_score.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_score.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_score.offset_right = -20
+	_score.offset_top = 110
+	_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_score.add_theme_font_size_override("font_size", 18)
+	_score.add_theme_color_override("font_outline_color", Color.BLACK)
+	_score.add_theme_constant_override("outline_size", 5)
+	add_child(_score)
 	_notice = Label.new()
 	_notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_notice.add_theme_font_size_override("font_size", 40)
@@ -91,7 +116,24 @@ func _label(parent: Control, size: int, color: Color = Color.WHITE) -> Label:
 	return l
 
 
+## Show a rules message for a few seconds.
+func toast(text: String) -> void:
+	_toast.text = text
+	_toast_timer = toast_seconds
+
+
+func set_score(counts: Dictionary) -> void:
+	var total := 0
+	for k in counts:
+		total += int(counts[k])
+	_score.text = "" if total == 0 else "infractions: %d" % total
+
+
 func _process(_delta: float) -> void:
+	if _toast_timer > 0.0:
+		_toast_timer -= _delta
+		if _toast_timer <= 0.0:
+			_toast.text = ""
 	var i := _car.input
 	var d := _car.drivetrain
 	var mph := _car.speed_mph()

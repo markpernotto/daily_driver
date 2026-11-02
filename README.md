@@ -1,38 +1,108 @@
-# Bend Drive Sim
+# Bend Drive
 
-A low-poly driving sim of the real street network of Bend, Oregon (and any other city with a
-config file; Shreveport, Louisiana is the second). Drive a sedan, SUV, transit van, semi
-tractor or dump truck from the driver's seat with a physical wheel, pedals and H-shifter, on a
-monitor or seated in a Meta Quest 3.
+A driving simulator built on the real streets of Bend, Oregon. Roads, hills, buildings and
+trees come from public map data, so Wall Street, the Colorado Avenue roundabouts and the
+climb up Awbrey Butte are where they really are. You drive from the driver's seat with a
+real steering wheel, pedals and shifter. The goal is a practice tool for new drivers and
+driver education: the sim knows the speed limits, stop signs, one-way streets and
+roundabout rules and will coach you on them.
 
-Flat-shaded roads, terrain and box buildings on purpose. The value is the real road layout
-and elevation plus real controls.
+Any city with a map can be added. Shreveport, Louisiana is the second one.
+
+A Facet Build, LLC project.
+
+## Drive it (Mac)
+
+You need the wheel plugged in and this repository on your Mac. One command starts the
+wheel reader and the game together and stops both when you close the window:
+
+```
+cd ~/Code/daily_driver && ./play.sh
+```
+
+In the menu:
+
+| Key | Does |
+| --- | --- |
+| B | Drive the selected city |
+| D | Drive on a flat test plane |
+| V | Next vehicle (sedan, SUV, transit van, semi tractor, dump truck) |
+| M | Next city |
+| C | Calibrate the wheel, pedals and shifter |
+| I | Show raw input values |
+| Esc | Quit |
+
+While driving, the wheel does everything. The car is an automatic: put the shifter in any
+forward gear to drive or in reverse to back up. The keyboard still works for a few things:
+
+| Key | Does |
+| --- | --- |
+| R | Put the car back on the nearest road |
+| V | Switch between the driver's seat and a chase view |
+| N | Pick a new destination |
+| Esc | Back to the menu |
+
+What you see: your speed and the speed limit sign top right (your speed turns red when
+you're over), the street you're on and the next turn top left, a map in the corner with
+your route in blue and the destination in green. Directions are also spoken.
+
+The first launch after a map rebuild takes about a minute while the game imports the
+tiles. After that it starts in a few seconds.
+
+## What's done and what's next
+
+Built and working: the map pipeline, real elevation, buildings, trees, curbs and lane
+paint for Bend and Shreveport; five vehicle classes with their own size, seat height,
+weight and gearing; wheel, pedal and shifter input over the Mac relay; turn-by-turn
+navigation with voice.
+
+Next, in order: rules enforcement with lessons (speed, stops, yields, one-way streets,
+roundabouts, with an infraction log), the Quest 3 headset build, a manual transmission
+mode with clutch, and traffic. The full plan and the acceptance test for each phase are in
+`docs/spec.md`; the history is in `CHANGELOG.md`.
 
 ## Parts
 
-| Folder | What | Run |
+| Folder | What | Language |
 | --- | --- | --- |
-| `pipeline/` | Builds a city from OpenStreetMap + USGS 3DEP into glTF tiles | `cd pipeline && uv run pipeline --city bend build` |
-| `relay/` | Streams wheel/pedal/shifter state from the Mac to the Quest over UDP | `cd relay && uv run relay` |
-| `game/` | Godot 4 project, exports to Quest (Android/OpenXR) and macOS | open in Godot |
+| `game/` | The simulator. Godot 4 project; exports to macOS and Meta Quest 3 | GDScript |
+| `pipeline/` | Turns OpenStreetMap and USGS elevation data into map tiles | Python |
+| `relay/` | Reads the wheel, pedals and shifter and streams them to the game | Python |
+| `docs/` | Spec, protocol notes, Quest setup | |
 
-## Setup (macOS, Apple silicon)
+Godot is the game engine, installed at `/Applications/Godot.app`. `uv` runs the Python
+parts. Everything runs on the Mac; the game never touches the network except to talk to
+the relay on your own LAN.
 
-1. `brew install --cask godot` (Godot 4.7.2 at time of writing). For Quest builds also install the Android
+## Building a city
+
+```
+cd pipeline
+uv run pipeline --city bend build          # with elevation (fetches USGS data once)
+uv run pipeline --city bend build --flat   # roads on a flat plane
+```
+
+Each city is one file in `pipeline/cities/`: its map projection, center, bounding box,
+state speed-limit defaults, spawn street and units. Copy `bend.yaml`, change those, and
+run the build. Map data is cached under `data/raw/`; generated tiles land in
+`game/world/tiles/<city>/` and are not committed.
+
+## Developer setup (macOS, Apple silicon)
+
+1. `brew install --cask godot` (Godot 4.7.2). For Quest builds also install the Android
    SDK and export templates; see `docs/setup-quest.md`.
-2. `brew install sdl2` (already present if you have it).
-3. `cd pipeline && uv sync && uv run pytest`
-4. `cd relay && uv sync && uv run relay --list` to see your devices.
-5. No rig attached? `uv run relay --fake` streams synthetic devices. Check the Godot side with
-   `godot --headless --path game -s tests/relay_smoke.gd` (prints PASS).
+2. `cd pipeline && uv sync && uv run pytest`
+3. `cd relay && uv sync && uv run relay --list` to see your devices. If it lists none, run
+   `uv run relay --probe-hid` and read what it says.
+4. No wheel attached? `uv run relay --fake` streams synthetic devices and the game falls
+   back to the arrow keys.
+
+Headless checks live in `game/tests/` and run with
+`/Applications/Godot.app/Contents/MacOS/Godot --headless --path game -s tests/<name>.gd`.
+Project conventions for contributors and for Claude are in `CLAUDE.md`.
 
 ## Attribution
 
 Map data © OpenStreetMap contributors, licensed under the
 [Open Database License](https://www.openstreetmap.org/copyright). Elevation data from the
 USGS 3D Elevation Program (public domain). No Google Maps data is used.
-
-## Status
-
-Phases 0 through 2 are built and pass headless tests, with five vehicle classes and two cities
-(Bend, Shreveport); none has been driven with the real wheel yet. See `CHANGELOG.md`.

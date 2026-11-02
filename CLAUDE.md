@@ -72,6 +72,13 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   per kg and sag is g/(4k); the wheel ray scales by (rest+r)/(rest+2r), so rest height comes
   from `CarSpec.hub_height_m()`, not rest+radius. Spawn with `reset_to`, never with wheels
   already compressed (a 16 t truck launches).
+- Rules (Phase 6): `scripts/rules/rules_engine.gd` ticks at 10 Hz on `TileWorld.nearest_edge`,
+  thresholds in `resources/rules.tres` (`RulesConfig`), events as flat JSON lines in
+  `user://sessions/<stamp>_<city>.jsonl` via `InfractionLog`. Stop/yield applicability for
+  undirected signs on shared nodes: the sign belongs to the lowest-class street at the node.
+  `tests/rules_test.gd -- --city bend` is the acceptance check.
+- Spoken prompts: `VoiceGuide` wraps `DisplayServer.tts_*` (project setting
+  `audio/general/text_to_speech=true`); headless runs have no TTS and warn, that's fine.
 - Navigation: `RoadGraph` (A* over tiles.json nodes, oneway-directed) and `Navigator`
   (destination, route mesh on the minimap layer, instructions) live in `scripts/world/`.
   Lessons (Phase 6) should drive the Navigator rather than reimplement routing.
