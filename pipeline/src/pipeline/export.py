@@ -29,7 +29,14 @@ from pipeline.roads import (
     runs,
     smooth_heights,
 )
-from pipeline.scenery import Scenery, building_meshes, curb_mesh, tree_meshes, tree_points
+from pipeline.scenery import (
+    Scenery,
+    building_footprints,
+    building_meshes,
+    curb_mesh,
+    tree_meshes,
+    tree_points,
+)
 from pipeline.terrain import Heightfield
 from pipeline.tiling import TileKey, split_faces_by_tile, tile_bounds
 
@@ -218,10 +225,12 @@ def build_scenery(
         layers["buildings"] = _concat(building_meshes(scenery, frame, hf, bc))
     tc = cfg.raw.get("trees", {})
     if tc.get("enabled", False):
-        roads_xz = [
-            np.array(e["points"])[:, [0, 2]] for e in graph["edges"] if len(e["points"]) >= 2
+        roads = [
+            (np.array(e["points"])[:, [0, 2]], float(e["width_m"]), str(e["highway"]))
+            for e in graph["edges"]
+            if len(e["points"]) >= 2
         ]
-        pts = tree_points(scenery, frame, roads_xz, tc)
+        pts = tree_points(scenery, frame, roads, tc, building_footprints(scenery, frame))
         trunks, canopy = tree_meshes(pts, frame, hf, tc)
         layers["trunks"] = trunks
         layers["canopy"] = canopy
@@ -317,6 +326,7 @@ def write_tiles(
             "id": cfg.city_id,
             "name": cfg.city["name"],
             "default_spawn_street": cfg.city.get("default_spawn_street", ""),
+            "units": cfg.city.get("units", "metric"),
         },
         "origin": {
             "lat": cfg.origin_latlon[0],

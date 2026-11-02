@@ -4,6 +4,8 @@ city:
   name: Bend, Oregon
   # Street name the drive scene spawns on when nothing else is chosen (substring match).
   default_spawn_street: Wall Street
+  # Distances and speeds shown to the driver: imperial (ft, mi, mph) or metric.
+  units: imperial
 
 crs:
   epsg: 32610            # UTM zone 10N

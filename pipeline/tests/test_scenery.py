@@ -73,9 +73,15 @@ def test_parse_and_mesh_scenery():
     road = np.array(
         [[wood_mid[0, 0] - 500, -wood_mid[0, 1]], [wood_mid[0, 0] + 500, -wood_mid[0, 1]]]
     )
-    pts = tree_points(sc, frame, [road], cfg.raw["trees"])
+    tc = dict(cfg.raw["trees"], street_tree_spacing_m=0.0)
+    pts = tree_points(sc, frame, [(road, 9.5, "residential")], tc)
     assert len(pts) > 10
-    assert np.all(np.abs(pts[:, 1] - (-wood_mid[0, 1])) > 9.0 - 1e-6)
+    assert np.all(np.abs(pts[:, 1] - (-wood_mid[0, 1])) > tc["road_clearance_m"] - 1e-6)
+    # Street trees line a residential road on both sides, outside the clearance.
+    tc2 = dict(cfg.raw["trees"], street_tree_spacing_m=24.0, road_clearance_m=5.0)
+    pts2 = tree_points(Scenery(), frame, [(road, 9.5, "residential")], tc2)
+    assert len(pts2) >= 2 * 40
+    assert np.all(np.abs(np.abs(pts2[:, 1] - (-wood_mid[0, 1])) - (9.5 / 2 + 3.5)) < 1e-6)
     trunks, canopy = tree_meshes(pts, frame, None, cfg.raw["trees"])
     assert len(trunks[1]) == 8 * len(pts) and len(canopy[1]) == 10 * len(pts)
 

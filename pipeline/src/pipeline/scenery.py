@@ -29,6 +29,7 @@ class Scenery:
     buildings: list[tuple[int, np.ndarray, dict]] = field(default_factory=list)  # id, ring latlon
     trees: np.ndarray = field(default_factory=lambda: np.zeros((0, 2)))  # lat, lon
     woods: list[np.ndarray] = field(default_factory=list)  # rings latlon
+    urban: list[np.ndarray] = field(default_factory=list)  # residential/park rings latlon
 
 
 def build_query(cfg: Config) -> str:
@@ -40,6 +41,8 @@ def build_query(cfg: Config) -> str:
   node["natural"="tree"]({bbox});
   way["natural"~"^(wood|scrub)$"]({bbox});
   way["landuse"~"^(forest|orchard)$"]({bbox});
+  way["landuse"~"^(residential|grass|meadow|cemetery)$"]({bbox});
+  way["leisure"~"^(park|garden|golf_course)$"]({bbox});
 );
 out body;
 >;
@@ -89,6 +92,10 @@ def parse_scenery(payload: dict) -> Scenery:
             "orchard",
         ):
             out.woods.append(ring)
+        elif tags.get("landuse") in ("residential", "grass", "meadow", "cemetery") or tags.get(
+            "leisure"
+        ) in ("park", "garden", "golf_course"):
+            out.urban.append(ring)
     return out
 
 
@@ -228,49 +235,120 @@ def building_meshes(
 # ---------------------------------------------------------------- trees
 
 
-def tree_points(
-    scenery: Scenery, frame: LocalFrame, roads_xz: list[np.ndarray], tc: dict, seed: int = 7
+def _fill_area(
+    ring_latlon: np.ndarray, frame: LocalFrame, spacing: float, cap: int, rng
 ) -> np.ndarray:
-    """(N, 2) tree positions in Godot x/z: tagged trees plus a jittered fill of wood areas,
-    excluding points within road_clearance_m of a road centerline."""
+    """Jittered grid of points inside one area, (N, 2) Godot x/z."""
+    en = frame.latlon_to_local(ring_latlon[:, 0], ring_latlon[:, 1])
+    poly = Polygon(np.column_stack([en[:, 0], -en[:, 1]]))
+    if not poly.is_valid:
+        poly = poly.buffer(0)
+    if poly.is_empty or poly.area < spacing * spacing:
+        return np.zeros((0, 2))
+    minx, minz, maxx, maxz = poly.bounds
+    xs = np.arange(minx, maxx, spacing)
+    zs = np.arange(minz, maxz, spacing)
+    gx, gz = np.meshgrid(xs, zs, indexing="xy")
+    cand = np.column_stack([gx.ravel(), gz.ravel()]) + rng.uniform(
+        -spacing * 0.4, spacing * 0.4, (gx.size, 2)
+    )
+    cand = cand[shapely.contains_xy(poly, cand[:, 0], cand[:, 1])]
+    if len(cand) > cap:
+        cand = cand[rng.choice(len(cand), cap, replace=False)]
+    return cand
+
+
+def street_trees(roads: list[tuple[np.ndarray, float, str]], tc: dict, rng) -> np.ndarray:
+    """Trees along residential-type streets: one every street_tree_spacing_m on each side,
+    set back street_tree_setback_m from the road edge, with a little jitter along the road."""
+    spacing = float(tc.get("street_tree_spacing_m", 0.0))
+    if spacing <= 0:
+        return np.zeros((0, 2))
+    classes = set(tc.get("street_tree_classes", []))
+    setback = float(tc.get("street_tree_setback_m", 3.0))
+    out = []
+    for xz, width, highway in roads:
+        if highway not in classes or len(xz) < 2:
+            continue
+        seg = np.linalg.norm(np.diff(xz, axis=0), axis=1)
+        s = np.concatenate([[0.0], np.cumsum(seg)])
+        if s[-1] < spacing:
+            continue
+        t = np.arange(spacing * 0.5, s[-1], spacing)
+        t = np.clip(t + rng.uniform(-3.0, 3.0, len(t)), 0.0, s[-1])
+        px = np.interp(t, s, xz[:, 0])
+        pz = np.interp(t, s, xz[:, 1])
+        k = np.clip(np.searchsorted(s, t, side="right") - 1, 0, len(seg) - 1)
+        d = np.diff(xz, axis=0)[k]
+        norm = np.hypot(d[:, 0], d[:, 1])
+        norm[norm == 0] = 1.0
+        nx, nz = d[:, 1] / norm, -d[:, 0] / norm
+        off = width / 2.0 + setback
+        out.append(np.column_stack([px + nx * off, pz + nz * off]))
+        out.append(np.column_stack([px - nx * off, pz - nz * off]))
+    return np.vstack(out) if out else np.zeros((0, 2))
+
+
+def tree_points(
+    scenery: Scenery,
+    frame: LocalFrame,
+    roads: list[tuple[np.ndarray, float, str]],
+    tc: dict,
+    buildings_xz: list[np.ndarray] | None = None,
+    seed: int = 7,
+) -> np.ndarray:
+    """(N, 2) tree positions in Godot x/z: tagged trees, a dense fill of wood areas, a
+    sparser fill of residential and park areas, and street trees; nothing within
+    road_clearance_m of a road centerline or building_clearance_m of a footprint."""
     rng = np.random.default_rng(seed)
     pts = []
     if len(scenery.trees):
         en = frame.latlon_to_local(scenery.trees[:, 0], scenery.trees[:, 1])
         pts.append(np.column_stack([en[:, 0], -en[:, 1]]))
-    spacing = float(tc["fill_spacing_m"])
     cap = int(tc.get("max_per_area", 4000))
     for ring in scenery.woods:
-        en = frame.latlon_to_local(ring[:, 0], ring[:, 1])
-        poly = Polygon(np.column_stack([en[:, 0], -en[:, 1]]))
-        if not poly.is_valid:
-            poly = poly.buffer(0)
-        if poly.is_empty or poly.area < spacing * spacing:
-            continue
-        minx, minz, maxx, maxz = poly.bounds
-        xs = np.arange(minx, maxx, spacing)
-        zs = np.arange(minz, maxz, spacing)
-        gx, gz = np.meshgrid(xs, zs, indexing="xy")
-        cand = np.column_stack([gx.ravel(), gz.ravel()]) + rng.uniform(
-            -spacing * 0.4, spacing * 0.4, (gx.size, 2)
-        )
-        inside = shapely.contains_xy(poly, cand[:, 0], cand[:, 1])
-        cand = cand[inside]
-        if len(cand) > cap:
-            cand = cand[rng.choice(len(cand), cap, replace=False)]
-        pts.append(cand)
+        pts.append(_fill_area(ring, frame, float(tc["fill_spacing_m"]), cap, rng))
+    urban_spacing = float(tc.get("urban_spacing_m", 0.0))
+    if urban_spacing > 0:
+        for ring in scenery.urban:
+            pts.append(_fill_area(ring, frame, urban_spacing, cap, rng))
+    pts.append(street_trees(roads, tc, rng))
+    pts = [p for p in pts if len(p)]
     if not pts:
         return np.zeros((0, 2))
     all_pts = np.vstack(pts)
-    if roads_xz and len(all_pts):
-        tree = STRtree([LineString(r) for r in roads_xz if len(r) >= 2])
-        near = tree.query(
+    blocked = np.zeros(len(all_pts), dtype=bool)
+    lines = [LineString(r[0]) for r in roads if len(r[0]) >= 2]
+    if lines:
+        near = STRtree(lines).query(
             shapely.points(all_pts), predicate="dwithin", distance=float(tc["road_clearance_m"])
         )
-        blocked = np.zeros(len(all_pts), dtype=bool)
         blocked[np.unique(near[0])] = True
-        all_pts = all_pts[~blocked]
-    return all_pts
+    polys = []
+    for ring in buildings_xz or []:
+        if len(ring) >= 3:
+            poly = Polygon(ring)
+            polys.append(poly if poly.is_valid else poly.buffer(0))
+    if polys:
+        near = STRtree(polys).query(
+            shapely.points(all_pts),
+            predicate="dwithin",
+            distance=float(tc.get("building_clearance_m", 2.0)),
+        )
+        blocked[np.unique(near[0])] = True
+    all_pts = all_pts[~blocked]
+    # Thin near-duplicates (a street tree on top of a park tree): one per small cell.
+    cell = max(2.0, float(tc.get("min_separation_m", 4.0)))
+    _, first = np.unique(np.floor(all_pts / cell).astype(np.int64), axis=0, return_index=True)
+    return all_pts[np.sort(first)]
+
+
+def building_footprints(scenery: Scenery, frame: LocalFrame) -> list[np.ndarray]:
+    out = []
+    for _id, ring, _tags in scenery.buildings:
+        en = frame.latlon_to_local(ring[:, 0], ring[:, 1])
+        out.append(np.column_stack([en[:, 0], -en[:, 1]]))
+    return out
 
 
 def tree_meshes(

@@ -3,6 +3,8 @@ city:
   id: shreveport
   name: Shreveport, Louisiana
   default_spawn_street: Texas Street
+  # Distances and speeds shown to the driver: imperial (ft, mi, mph) or metric.
+  units: imperial
 
 crs:
   epsg: 32615            # UTM zone 15N
