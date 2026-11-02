@@ -198,9 +198,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused:
 		return  # the pause menu owns input while it is up
 	if event is InputEventKey and event.is_pressed() and not event.is_echo():
-		if (event as InputEventKey).keycode == KEY_N:
+		var key := (event as InputEventKey).keycode
+		if key == KEY_N:
 			_pause.show_menu(_session_summary())
 			_open_map("destination")
+		elif key == KEY_F:
+			_nav.clear_destination()
+			_hud.call("toast", "Free drive")
 
 
 ## Keys from the pause menu. Runs while the tree is paused (signals are not paused).
@@ -214,6 +218,10 @@ func _on_pause_key(key: int) -> void:
 			_open_map("destination")
 		KEY_X:
 			_nav.pick_destination()
+			_pause.hide_menu()
+		KEY_F:
+			_nav.clear_destination()
+			_hud.call("toast", "Free drive")
 			_pause.hide_menu()
 		KEY_G:
 			_open_map("start")

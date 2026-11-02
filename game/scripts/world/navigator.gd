@@ -43,6 +43,28 @@ var _dest_mesh: MeshInstance3D
 var _rng := RandomNumberGenerator.new()
 
 
+## Drop the route and destination: just driving around, no prompts.
+func clear_destination() -> void:
+	destination_name = ""
+	destination_pos = Vector3.ZERO
+	instruction = ""
+	remaining_m = 0.0
+	route_ids = PackedInt64Array()
+	_route_pts = PackedVector3Array()
+	_cum = PackedFloat32Array()
+	_maneuvers = []
+	_announced.clear()
+	if _route_mesh:
+		_route_mesh.mesh = null
+	if _dest_mesh:
+		_dest_mesh.mesh = null
+	destination_changed.emit("")
+
+
+func has_destination() -> bool:
+	return destination_name != ""
+
+
 func setup(tile_world: TileWorld, vehicle: Node3D) -> void:
 	world = tile_world
 	car = vehicle
@@ -56,7 +78,6 @@ func setup(tile_world: TileWorld, vehicle: Node3D) -> void:
 	_dest_mesh.layers = 1 << (MiniMap.MARKER_LAYER - 1)
 	add_child(_dest_mesh)
 	_rng.randomize()
-	pick_destination()
 
 
 ## Choose a random named street at a sensible distance that the graph can reach.

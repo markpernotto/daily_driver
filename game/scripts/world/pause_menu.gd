@@ -109,8 +109,9 @@ func show_menu(summary: String) -> void:
 	_matches.text = ""
 	_text.text = "PAUSED   driving the %s\n\n" % (Session.vehicle.display_name if Session.vehicle else "?") \
 		+ "  Esc  Keep driving\n" \
-		+ "  N    New destination: pick it on the map\n" \
+		+ "  N    Destination: pick it on the map\n" \
 		+ "  X    Random destination\n" \
+		+ "  F    Free drive: no destination, no directions\n" \
 		+ "  G    Go somewhere now: pick it on the map\n" \
 		+ "  1-5  Change vehicle, stay here: " + Session.vehicle_menu_line() + "\n" \
 		+ "  C    Switch camera\n" \

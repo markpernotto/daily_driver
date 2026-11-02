@@ -40,6 +40,7 @@ forward gear to drive or in reverse to back up. The keyboard still works for a f
 | --- | --- |
 | Esc | Pause menu: keep driving, new destination, go somewhere now, change vehicle (1 to 5) where you are, switch camera, back on the road, main menu, quit |
 | N | Pick a destination on the city map (X in the pause menu picks one at random) |
+| F | Free drive: drop the destination and the directions |
 | R | Put the car back on the nearest road |
 | V | Switch between the driver's seat and a chase view |
 
@@ -48,8 +49,10 @@ plus and minus zoom, Enter chooses the crosshair, Esc cancels. Press T to type a
 name and the map jumps there.
 
 What you see: your speed and the speed limit sign top right (your speed turns red when
-you're over), the street you're on and the next turn top left, a map in the corner with
-your route in blue and the destination in green. Directions are also spoken.
+you're over), the street you're on top left, and a map in the corner. You start in free
+drive with no destination. Press N to pick one on the map; then the next turn shows top
+left, the route is blue on the corner map, the destination green, and directions are
+spoken. F goes back to free drive.
 
 The first launch after a map rebuild takes about a minute while the game imports the
 tiles. After that it starts in a few seconds.

@@ -45,6 +45,10 @@ func _initialize() -> void:
 	var nav := Navigator.new()
 	root.add_child(nav)
 	nav.setup(tw, car)
+	if nav.has_destination():
+		printerr("FAIL: free drive should be the default")
+		fails += 1
+	nav.pick_destination()
 	print("destination: %s, instruction after setup: '%s'" % [nav.destination_name, nav.instruction])
 	if nav.destination_name == "":
 		printerr("FAIL: no destination picked")

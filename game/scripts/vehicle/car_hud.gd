@@ -142,8 +142,8 @@ func _process(_delta: float) -> void:
 	_limit.text = "SPEED\nLIMIT\n%d" % limit_mph if limit_mph > 0 else "SPEED\nLIMIT\n--"
 	_road.text = road_name + ("   " + road_flags if road_flags != "" else "")
 	_turn.text = instruction
-	_dest.text = "Drive to %s (%s)" % [destination, Units.distance(remaining_m, imperial)] if destination != "" else ""
-	_debug.text = "%s   gear %s   %4.0f rpm%s\nsteer %+.2f  thr %.2f  brk %.2f  clu %.2f   %s\nV camera  R reset  N new destination  Esc pause menu" % [
+	_dest.text = "Drive to %s (%s)" % [destination, Units.distance(remaining_m, imperial)] if destination != "" else "Free drive   (N: pick a destination)"
+	_debug.text = "%s   gear %s   %4.0f rpm%s\nsteer %+.2f  thr %.2f  brk %.2f  clu %.2f   %s\nV camera  R reset  N destination  F free drive  Esc pause menu" % [
 		_car.spec.display_name, _car.gear_label(), d.rpm, "  STALLED" if d.stalled else "",
 		i.steering, i.throttle, i.brake, i.clutch,
 		"keyboard" if i.using_keyboard else ("wheel" if i.wheel_connected else "no input")]
