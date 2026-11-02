@@ -40,6 +40,7 @@ forward gear to drive or in reverse to back up. The keyboard still works for a f
 | --- | --- |
 | Esc | Pause menu: keep driving, new destination, go somewhere now, change vehicle (1 to 5) where you are, switch camera, back on the road, main menu, quit |
 | N | Pick a destination on the city map (X in the pause menu picks one at random) |
+| G | Pick a new starting point on the city map and move the car there |
 | F | Free drive: drop the destination and the directions |
 | R | Put the car back on the nearest road |
 | V | Switch between the driver's seat and a chase view |

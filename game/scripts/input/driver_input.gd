@@ -104,6 +104,12 @@ func _physics_process(delta: float) -> void:
 		using_keyboard = true
 
 
+## Forget this tick's presses. Call when something consumed one and the input node is
+## about to stop running (pausing the tree), or the same press fires again on resume.
+func clear_edges() -> void:
+	_just_pressed.clear()
+
+
 func pressed(name: String) -> bool:
 	return _pressed.get(name, false)
 

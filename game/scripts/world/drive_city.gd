@@ -102,6 +102,7 @@ func _physics_process(_delta: float) -> void:
 		else:
 			_chase.current = true
 	if _car.input.just_pressed("menu"):
+		_car.input.clear_edges()  # else this same press re-opens the menu on resume
 		_pause.show_menu(_session_summary())
 	_watch_stuck(_delta)
 	_label_timer -= _delta
@@ -202,6 +203,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if key == KEY_N:
 			_pause.show_menu(_session_summary())
 			_open_map("destination")
+		elif key == KEY_G:
+			_pause.show_menu(_session_summary())
+			_open_map("start")
 		elif key == KEY_F:
 			_nav.clear_destination()
 			_hud.call("toast", "Free drive")
@@ -213,6 +217,7 @@ func _on_pause_key(key: int) -> void:
 		KEY_BACKSPACE:
 			_pause.show_menu(_session_summary())
 		KEY_ESCAPE:
+			_car.input.clear_edges()
 			_pause.hide_menu()
 		KEY_N:
 			_open_map("destination")
