@@ -25,8 +25,9 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   state speed defaults and spawn street in `cities/<id>.yaml` (bend, shreveport).
   Each tile glb has nodes `roads`, `markings_center`, `markings_lane`, `terrain` (a flat
   quad in `--flat` builds) with glb materials; `tiles.json` says `flat`. TileWorld skips
-  collision on `markings*`. OSM buildings/trees are not fetched yet (`buildings.enabled`
-  is a stub in `config.yaml`).
+  collision on `markings*` and `canopy`. Scenery (`scenery.py`): buildings, trees, curbs
+  as layers `buildings`, `trunks`, `canopy`, `curbs`; second Overpass query cached under
+  `data/raw/overpass_scenery_*.json`. Tunables under `buildings:`, `trees:`, `curbs:`.
   Terrain: `terrain.py` Heightfield is the single source of heights (DEM resampled to the
   tile-aligned 10 m grid, triangle interpolation identical to the mesh); roads sample it,
   then `carve` grades the grid under them. Keep roads and terrain on that one grid or

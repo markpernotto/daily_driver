@@ -124,3 +124,18 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   graph, random named-street destinations 0.6 to 2.5 km away, route and destination drawn
   on the minimap, turn-by-turn text with roundabout entry/exit, reroute when off course,
   N for a new destination. `tests/nav_test.gd -- --city bend --to "<street>"`.
+
+## Buildings, trees, curbs (2026-11-02)
+
+- Second Overpass query per city for building footprints, tree nodes and wood/forest
+  areas (`pipeline/src/pipeline/scenery.py`, cached in `data/raw/`). Buildings extruded to
+  tagged height, `building:levels` x 3.2 m or a per-type default (`config.yaml`
+  `buildings.height_by_type`), sunk 0.3 m into the lowest ground corner. Trees: tagged
+  trees plus a 16 m jittered fill of wood areas, 9 m clear of road centerlines, square
+  trunk (collides) and cone canopy (no collision). Curbs 0.3 m wide, 0.15 m tall along
+  non-service roads, broken at junctions.
+- Bend: 38,397 buildings, about 211k trees, 2652 tiles, 314 MB of glb. Shreveport:
+  56,129 buildings, 54k trees, 564 MB. Build 24 s, Godot import 38 s. Quest will need
+  tree LOD or culling; noted for Phase 4.
+- Sedan: eye 0.25 m closer to the windshield and hood 5 cm lower (Mark: "front a little
+  long for comfort").
