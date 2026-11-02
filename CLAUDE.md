@@ -71,9 +71,13 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   per kg and sag is g/(4k); the wheel ray scales by (rest+r)/(rest+2r), so rest height comes
   from `CarSpec.hub_height_m()`, not rest+radius. Spawn with `reset_to`, never with wheels
   already compressed (a 16 t truck launches).
+- Navigation: `RoadGraph` (A* over tiles.json nodes, oneway-directed) and `Navigator`
+  (destination, route mesh on the minimap layer, instructions) live in `scripts/world/`.
+  Lessons (Phase 6) should drive the Navigator rather than reimplement routing.
 - Headless tests: `tests/relay_smoke.gd`, `tests/input_profile_test.gd` (both need
   `relay --fake` running), `tests/drive_test.gd` and `tests/vehicles_test.gd` (standalone),
-  `tests/city_test.gd -- --city <id> --vehicle <spec>` (needs that city's tiles). Run with
+  `tests/city_test.gd -- --city <id> --vehicle <spec> [--street <name>]` and
+  `tests/nav_test.gd -- --city <id> --to <street>` (need that city's tiles). Run with
   `Godot --headless --path game -s tests/<name>.gd`. The sandbox has no `timeout`; run Godot
   in the background with a sleep-then-kill if a test might hang.
 - Android toolchain: SDK at /opt/homebrew/share/android-commandlinetools, JDK at

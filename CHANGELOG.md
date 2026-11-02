@@ -110,3 +110,17 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   drive in automatic mode. Trucks launch in `auto_start_gear` (semi 3rd, dump 2nd) so
   they are not shifting every second.
 - Build time for Bend with terrain: about 8 s after the DEM is cached.
+
+## Second drive feedback (2026-11-02)
+
+- Stopped car drifting backward: engine braking was a fixed negative torque through the
+  gearbox. Now it opposes wheel motion and fades at rest; the automatic creeps at idle
+  like a real one, and the brakes hold it.
+- "Car too big for the road": OSM lanes=1 carriageways were 3.5 m ribbons and residential
+  defaults 7 m. Widths are now lanes x 3.6 m plus 1 m shoulders, floored at US-scale class
+  defaults (residential 9.5 m). Cockpit FOV 75 to 85 degrees. Both cities rebuilt.
+- "No idea where I am or the limit": HUD redesigned (big speed, SPEED LIMIT sign, speed
+  red when over, road name, next turn, destination) and a navigator: A* over the road
+  graph, random named-street destinations 0.6 to 2.5 km away, route and destination drawn
+  on the minimap, turn-by-turn text with roundabout entry/exit, reroute when off course,
+  N for a new destination. `tests/nav_test.gd -- --city bend --to "<street>"`.
