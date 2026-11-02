@@ -4,14 +4,29 @@ extends Resource
 ## from sparse and law-abiding to dense with a share of erratic drivers.
 
 @export var enabled: bool = true
-## Presets cycled with T: name, target car count near the player, share of erratic drivers.
-@export var presets: Array[Dictionary] = [
-	{"name": "off", "cars": 0, "erratic": 0.0},
-	{"name": "light, careful", "cars": 10, "erratic": 0.0},
-	{"name": "normal", "cars": 24, "erratic": 0.15},
-	{"name": "heavy, some erratic", "cars": 45, "erratic": 0.35},
+## How many cars near the player (T cycles): name and target count.
+@export var density_presets: Array[Dictionary] = [
+	{"name": "off", "cars": 0},
+	{"name": "light", "cars": 10},
+	{"name": "normal", "cars": 24},
+	{"name": "heavy", "cars": 45},
 ]
-@export var preset_index: int = 2
+@export var density_index: int = 2
+## How they drive (Y cycles): name and share of erratic drivers.
+@export var skill_presets: Array[Dictionary] = [
+	{"name": "all careful", "erratic": 0.0},
+	{"name": "a few erratic", "erratic": 0.15},
+	{"name": "many erratic", "erratic": 0.4},
+]
+@export var skill_index: int = 0
+## Cars are solid (H toggles): off lets you drive through them.
+@export var solid: bool = true
+## Cars react to anything inside this box ahead of them: the player cutting in, a car
+## crossing, a stopped vehicle.
+@export var obstacle_ahead_m: float = 18.0
+@export var obstacle_half_width_m: float = 2.3
+## A car that has not moved this long with no red light ahead is removed and respawned.
+@export var stuck_despawn_s: float = 20.0
 
 @export_group("Spawning")
 @export var spawn_radius_m: float = 450.0

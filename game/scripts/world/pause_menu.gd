@@ -119,7 +119,7 @@ func show_menu(summary: String) -> void:
 		+ "  N    Destination: pick it on the map\n" \
 		+ "  X    Random destination\n" \
 		+ "  F    Free drive: no destination, no directions\n" \
-		+ "  T    Traffic: " + _traffic_line() + "\n" \
+		+ "  T/Y/H  Traffic density / driver skill / solid or ghost: " + _traffic_line() + "\n" \
 		+ "  G    Start somewhere else: pick a spot on the map and the car moves there\n" \
 		+ "  1-5  Change vehicle, stay here: " + Session.vehicle_menu_line() + "\n" \
 		+ "  C    Switch camera\n" \

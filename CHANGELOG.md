@@ -214,3 +214,9 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   seat is at 2.5 m, and the semi a 1.4 m hood at 1.6 m.
 - Terrain: sloped embankments and cuttings (1:2, max 40 m) instead of terraces; bridges
   get a 1 m deck with side faces and 1.1 m railings.
+- Traffic follow-up: density (T) and driver skill (Y) are separate settings; H toggles
+  solid cars (default solid; the player's collision mask gains layer 2). Cars brake for
+  anything in an 18 m box ahead, the player included, so cutting in front of one or
+  stopping in its lane makes it stop (tested: closest approach 3.2 m). A car that has not
+  moved for 20 s with no red ahead is removed and respawned elsewhere (the "parked in the
+  middle of the road" case was a path dead end or a junction claim deadlock).

@@ -42,7 +42,7 @@ forward gear to drive or in reverse to back up. The keyboard still works for a f
 | N | Pick a destination on the city map (X in the pause menu picks one at random) |
 | G | Pick a new starting point on the city map and move the car there |
 | F | Free drive: drop the destination and the directions |
-| T | Traffic: off, light and careful, normal, heavy with erratic drivers (in the pause menu) |
+| T / Y / H | In the pause menu: traffic density (off, light, normal, heavy), driver skill (all careful, a few erratic, many erratic), and whether cars are solid or you can drive through them |
 | R | Put the car back on the nearest road |
 | V | Switch between the driver's seat and a chase view |
 

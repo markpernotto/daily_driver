@@ -15,6 +15,7 @@ var signals: TrafficSignals
 var player: Node3D
 var cars: Array[TrafficCar] = []
 var preset_name: String = ""
+var skill_name: String = ""
 
 var _edges: Array = []
 var _edge_by_osm: Dictionary = {}
@@ -61,24 +62,50 @@ func setup(tile_world: TileWorld, road_graph: RoadGraph, traffic_signals: Traffi
 		if not _restrictions_from.has(frm):
 			_restrictions_from[frm] = []
 		(_restrictions_from[frm] as Array).append(r)
-	set_preset(config.preset_index)
+	set_density(config.density_index)
+	set_skill(config.skill_index)
+	set_solid(config.solid)
 
 
-func set_preset(index: int) -> void:
-	config.preset_index = posmod(index, config.presets.size())
-	var p: Dictionary = config.presets[config.preset_index]
+func set_density(index: int) -> void:
+	config.density_index = posmod(index, config.density_presets.size())
+	var p: Dictionary = config.density_presets[config.density_index]
 	preset_name = str(p["name"])
 	_target_cars = int(p["cars"])
-	_erratic_share = float(p["erratic"])
 	if _target_cars == 0:
 		for c in cars:
 			c.queue_free()
 		cars.clear()
 
 
-func cycle_preset() -> String:
-	set_preset(config.preset_index + 1)
+func set_skill(index: int) -> void:
+	config.skill_index = posmod(index, config.skill_presets.size())
+	var p: Dictionary = config.skill_presets[config.skill_index]
+	skill_name = str(p["name"])
+	_erratic_share = float(p["erratic"])
+	for c in cars:
+		_give_personality(c)
+
+
+## Solid cars collide with the player (layer 2 in the player's mask).
+func set_solid(on: bool) -> void:
+	config.solid = on
+	if player is PhysicsBody3D:
+		(player as PhysicsBody3D).set_collision_mask_value(2, on)
+
+
+func cycle_density() -> String:
+	set_density(config.density_index + 1)
 	return preset_name
+
+
+func cycle_skill() -> String:
+	set_skill(config.skill_index + 1)
+	return skill_name
+
+
+func describe() -> String:
+	return "%s, %s, %s" % [preset_name, skill_name, "solid" if config.solid else "ghost"]
 
 
 # ---------------------------------------------------------------- spawning
@@ -99,7 +126,8 @@ func _maintain_population() -> void:
 	var p := player.global_position
 	for i in range(cars.size() - 1, -1, -1):
 		var c := cars[i]
-		if c.global_position.distance_to(p) > config.despawn_radius_m or c.age > 600.0:
+		var stuck := c.stuck_s > config.stuck_despawn_s and not c.waiting_red and c.global_position.distance_to(p) > 40.0
+		if c.global_position.distance_to(p) > config.despawn_radius_m or c.age > 600.0 or stuck:
 			_release_claim(c)
 			c.queue_free()
 			cars.remove_at(i)
@@ -519,6 +547,16 @@ func _step(car: TrafficCar, delta: float) -> void:
 		var free := maxf(gap - config.min_gap_m - car.length_m, 0.0)
 		v_target = minf(v_target, free / car.gap_s)
 		v_target = minf(v_target, sqrt(2.0 * b * free))
+	# Anything in the box ahead: the player cutting in or crossing, a car at an angle.
+	var ahead_obstacle := _obstacle_ahead(car)
+	if ahead_obstacle < INF:
+		v_target = minf(v_target, _v_allowed(0.0, maxf(ahead_obstacle - 3.0, 0.0), b))
+	# Stuck watchdog: not moving, not at a red → go away and come back elsewhere.
+	if car.speed < 0.2:
+		car.stuck_s += delta
+	else:
+		car.stuck_s = 0.0
+	car.waiting_red = v_target < 0.5 and car.stuck_s > 0.0 and _red_ahead(car)
 	# Erratic: an occasional brake check.
 	if car.erratic:
 		car.brake_check_t -= delta
@@ -547,6 +585,38 @@ func _step(car: TrafficCar, delta: float) -> void:
 			_release_claim(car)
 	_place(car, delta)
 	car.set_blinkers(delta)
+
+
+## Distance to the nearest vehicle (player included) inside the box ahead of a car.
+func _obstacle_ahead(car: TrafficCar) -> float:
+	var best := INF
+	var fwd := car.heading
+	var right := fwd.cross(UP)
+	var origin := car.global_position
+	var half_w := config.obstacle_half_width_m
+	for other in cars:
+		if other == car:
+			continue
+		var rel := other.global_position - origin
+		var d := rel.dot(fwd)
+		if d > 0.0 and d < config.obstacle_ahead_m and absf(rel.dot(right)) < half_w and absf(rel.y) < 3.0:
+			best = minf(best, d - other.length_m * 0.5)
+	var prel := player.global_position - origin
+	var pd := prel.dot(fwd)
+	if pd > 0.0 and pd < config.obstacle_ahead_m and absf(prel.dot(right)) < half_w + 0.6 and absf(prel.y) < 3.0:
+		best = minf(best, pd - 2.3)
+	return best
+
+
+func _red_ahead(car: TrafficCar) -> bool:
+	if signals == null or car.seg + 1 >= car.path.size():
+		return false
+	var nid := car.path[car.seg + 1]
+	var phase := signals.phase_for(nid, car.edge_index, car.edge_dir)
+	if phase < 0:
+		return false
+	var npos: Vector3 = graph.nodes[nid]
+	return npos.distance_to(car.global_position) < 30.0 and signals.state(nid, phase) != TrafficSignals.GREEN
 
 
 func _holder_elsewhere(holder_id: int, me: TrafficCar) -> bool:

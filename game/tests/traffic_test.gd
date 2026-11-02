@@ -27,7 +27,8 @@ func _initialize() -> void:
 	var car: CarController = world.get_node("Car")
 	var traffic: TrafficManager = world.get("_traffic")
 	var sig: TrafficSignals = world.get("_signals")
-	traffic.set_preset(1)  # light, careful: 10 cars, nobody erratic
+	traffic.set_density(1)  # light: 10 cars
+	traffic.set_skill(0)    # all careful
 	for i in 180:
 		await physics_frame
 	print("preset '%s': %d cars after 2 s" % [traffic.preset_name, traffic.cars.size()])
@@ -86,7 +87,26 @@ func _initialize() -> void:
 	# A car entering a slower road sheds speed at its braking rate, so a brief overshoot
 	# is expected; a runaway is not.
 	_check(max_over < 4.0, "no car runs away past its speed target")
-	# The player never got hit by a spawn.
-	_check(car.global_position.distance_to(car.global_position) == 0.0, "sanity")
+	# Cut in: park the player 14 m ahead of a moving car, in its lane, facing the same way.
+	var victim: TrafficCar = null
+	for c in traffic.cars:
+		if c.speed > 5.0:
+			victim = c
+			break
+	if victim == null:
+		printerr("FAIL: no moving car to test the cut-in against")
+		_fails += 1
+	else:
+		var spot := victim.global_position + victim.heading * 14.0
+		car.reset_to(Transform3D(Basis.looking_at(victim.heading, Vector3.UP), spot))
+		car.input.throttle = 0.0
+		car.input.brake = 1.0
+		var closest := INF
+		for i in 90 * 4:
+			await physics_frame
+			closest = minf(closest, victim.global_position.distance_to(car.global_position))
+		print("cut-in: car behind now at %.1f m/s, closest approach %.1f m" % [victim.speed, closest])
+		_check(victim.speed < 1.0, "car stops behind the parked player")
+		_check(closest > 3.0, "car does not hit the parked player")
 	print("PASS" if _fails == 0 else "FAIL (%d)" % _fails)
 	quit(0 if _fails == 0 else 1)

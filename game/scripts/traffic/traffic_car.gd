@@ -30,6 +30,8 @@ var served: Dictionary = {}  # node id → true once a stop/yield there is done
 var claimed_node: int = -1
 var turn_dir: int = 0        # -1 left, 1 right, 0 none (for blinkers)
 var age: float = 0.0
+var stuck_s: float = 0.0
+var waiting_red: bool = false
 var length_m: float = 4.5
 var _body: MeshInstance3D
 var _blink_l: MeshInstance3D
