@@ -62,10 +62,16 @@ func step(delta: float, throttle: float, clutch_pedal: float, requested_gear: in
 	if not running:
 		rpm = 0.0
 		return 0.0
-	var brake_torque := 0.0 if throttle > 0.01 else spec.engine_brake_nm
+	# Engine braking opposes the wheels' motion and fades out at a standstill; a fixed
+	# negative torque would push a stopped car backward through the gearbox.
+	var motion := clampf(locked_rpm / spec.idle_rpm, -1.0, 1.0)
+	var brake_torque := 0.0 if throttle > 0.01 else spec.engine_brake_nm * motion
 	var crank_torque := spec.torque_at(rpm) * throttle - brake_torque
 	if rpm >= spec.redline_rpm:
 		crank_torque = minf(crank_torque, 0.0)
+	if mode != Mode.H_PATTERN and throttle <= 0.01 and absf(locked_rpm) < spec.idle_rpm:
+		# Torque converter creep at idle, as a real automatic does with your foot off the gas.
+		crank_torque += spec.torque_at(spec.idle_rpm) * spec.converter_creep * (1.0 - absf(motion))
 	# A converter multiplies torque at stall rather than slipping it away; only a real clutch
 	# scales output by its engagement. Nothing goes through while a shift is in progress.
 	if _shift_timer > 0.0:

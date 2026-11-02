@@ -63,6 +63,8 @@ extends Resource
 @export var converter_coupling_per_s: float = 6.0
 ## Torque converter stall speed: engine rpm above wheel-matched rpm at full throttle, stalled.
 @export var converter_stall_rpm: float = 2200.0
+## Fraction of idle torque an automatic passes with the throttle closed (creep). 0 disables.
+@export var converter_creep: float = 0.12
 
 @export_group("Automatic")
 @export var shift_up_rpm: float = 5200.0

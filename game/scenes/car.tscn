@@ -90,5 +90,6 @@ surface_material_override/0 = SubResource("Material_wheel")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.37, 1.05, 0.1)
 
 [node name="CockpitCamera" type="Camera3D" parent="CockpitEye"]
+fov = 85.0
 near = 0.05
 far = 3000.0
