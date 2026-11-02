@@ -91,8 +91,9 @@ func _apply_geometry() -> void:
 	_build_trim(mat)
 
 
-## The bits that make the view from the seat read as a car: a hood that slopes down to the
-## nose, fenders, side mirrors, a dash, A-pillars and a steering wheel that turns.
+## From the seat you see one thing of the car: a hood that slopes down to the nose, one
+## piece, full width. (Pillars, mirrors, dash and a steering wheel were tried and Mark
+## found them distracting; the real wheel is in his hands anyway.)
 func _build_trim(body_mat: StandardMaterial3D) -> void:
 	var old := get_node_or_null("Trim")
 	if old:
@@ -100,20 +101,14 @@ func _build_trim(body_mat: StandardMaterial3D) -> void:
 	var trim := Node3D.new()
 	trim.name = "Trim"
 	add_child(trim)
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.12, 0.12, 0.13)
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.5, 0.65, 0.8, 0.35)
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var w := spec.width_m
 	var nose_z := -spec.length_m * 0.5
 	var cabin_front_z := spec.cabin_center_z_m - spec.cabin_length_m * 0.5
 	var hood_len := maxf(cabin_front_z - nose_z, 0.3)
 	var hood_drop := minf(spec.hood_drop_m, spec.body_top_m - spec.ground_clearance_m - 0.1)
-	# Hood: a wedge from the cabin base down to the nose, replacing the flat top at the front.
 	var hood := MeshInstance3D.new()
 	var prism := PrismMesh.new()
-	prism.size = Vector3(w * 0.96, hood_drop, hood_len)
+	prism.size = Vector3(w, hood_drop, hood_len)
 	prism.left_to_right = 0.0  # apex at the cowl (after the +90° yaw, local -X is +Z)
 	hood.mesh = prism
 	hood.material_override = body_mat
@@ -129,63 +124,7 @@ func _build_trim(body_mat: StandardMaterial3D) -> void:
 	deck.material_override = body_mat
 	deck.position = Vector3(0.0, spec.local_y(spec.body_top_m - hood_drop * 0.5), cabin_front_z + deck_len * 0.5)
 	trim.add_child(deck)
-	# Fenders: slightly raised strips along the hood edges.
-	for side in [-1.0, 1.0]:
-		var fender := MeshInstance3D.new()
-		var fb := BoxMesh.new()
-		fb.size = Vector3(w * 0.1, hood_drop * 0.5, hood_len * 0.9)
-		fender.mesh = fb
-		fender.material_override = body_mat
-		fender.position = Vector3(side * w * 0.45, spec.local_y(spec.body_top_m - hood_drop * 0.25), nose_z + hood_len * 0.5)
-		trim.add_child(fender)
-		# Mirrors on the A-pillar line.
-		var mirror := MeshInstance3D.new()
-		var mb := BoxMesh.new()
-		mb.size = Vector3(0.22, 0.14, 0.1)
-		mirror.mesh = mb
-		mirror.material_override = dark
-		mirror.position = Vector3(side * (w * 0.5 + 0.12), spec.local_y(spec.body_top_m + 0.18), cabin_front_z + 0.15)
-		trim.add_child(mirror)
-		# A-pillars: thin posts from the hood line to the roof at the windshield edges.
-		var pillar := MeshInstance3D.new()
-		var pb := BoxMesh.new()
-		var pillar_h := spec.roof_m - spec.body_top_m
-		pb.size = Vector3(0.08, pillar_h, 0.08)
-		pillar.mesh = pb
-		pillar.material_override = dark
-		pillar.position = Vector3(side * w * 0.43, spec.local_y(spec.body_top_m + pillar_h * 0.5), cabin_front_z + 0.05)
-		pillar.rotation_degrees = Vector3(-25.0, 0.0, 0.0)
-		trim.add_child(pillar)
-	# Dash: a dark shelf under the windshield.
-	var dash := MeshInstance3D.new()
-	var db := BoxMesh.new()
-	db.size = Vector3(w * 0.86, 0.12, 0.5)
-	dash.mesh = db
-	dash.material_override = dark
-	dash.position = Vector3(0.0, spec.local_y(spec.body_top_m + 0.06), cabin_front_z + 0.3)
-	trim.add_child(dash)
-	# Windshield: a tinted pane leaning back from the dash to the roof.
-	var shield := MeshInstance3D.new()
-	var sb := BoxMesh.new()
-	var shield_h := (spec.roof_m - spec.body_top_m) * 1.05
-	sb.size = Vector3(w * 0.86, shield_h, 0.02)
-	shield.mesh = sb
-	shield.material_override = glass
-	shield.position = Vector3(0.0, spec.local_y(spec.body_top_m + shield_h * 0.45), cabin_front_z + 0.12)
-	shield.rotation_degrees = Vector3(-25.0, 0.0, 0.0)
-	trim.add_child(shield)
-	# Steering wheel in front of the driver, tilted, turns with the real wheel.
-	var wheel := MeshInstance3D.new()
-	wheel.name = "SteeringWheel"
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.16
-	torus.outer_radius = 0.19
-	wheel.mesh = torus
-	wheel.material_override = dark
-	wheel.position = Vector3(spec.eye_lateral_m, spec.local_y(spec.eye_height_m - 0.32), spec.eye_forward_m - 0.45)
-	wheel.rotation_degrees = Vector3(65.0, 0.0, 0.0)
-	trim.add_child(wheel)
-	_steering_wheel = wheel
+	_steering_wheel = null
 
 
 func _physics_process(delta: float) -> void:

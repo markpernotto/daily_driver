@@ -36,12 +36,12 @@ extends Resource
 ## Approximate Oregon presumptive fines (ORS 153.019 classes), dollars, by rule. Speeding
 ## uses the tiers below by mph over the limit. Shown on the toast, totalled in the log.
 @export var fines: Dictionary = {
-	"stop_sign": 265, "yield": 265, "wrong_way": 265, "turn_restriction": 265,
+	"stop_sign": 265, "yield": 265, "wrong_way": 265, "turn_restriction": 265, "red_light": 265,
 	"no_signal": 110, "roundabout_signal": 110, "roundabout_speed": 165,
 }
 @export var speeding_fine_tiers: Dictionary = {10: 115, 20: 165, 30: 265, 100: 440}
 ## Which rules are spoken aloud; everything else is a silent toast plus the log.
-@export var spoken_rules: Array[String] = ["stop_sign", "wrong_way", "turn_restriction"]
+@export var spoken_rules: Array[String] = ["stop_sign", "wrong_way", "turn_restriction", "red_light"]
 
 @export_group("Housekeeping")
 @export var tick_interval_s: float = 0.1

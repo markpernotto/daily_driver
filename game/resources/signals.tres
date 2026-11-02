@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="SignalConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/signal_config.gd" id="1_sig"]
+
+[resource]
+script = ExtResource("1_sig")
+green_s = 18.0
+yellow_s = 3.5
+all_red_s = 1.5
+single_axis_red_every_s = 60.0
+single_axis_red_s = 8.0
+stop_line_m = 4.0
+axis_tolerance_deg = 45.0
+spawn_radius_m = 700.0
+head_height_m = 5.0
+far_side_extra_m = 2.0

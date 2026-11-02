@@ -17,6 +17,7 @@ var _nav: Navigator
 var _voice: VoiceGuide
 var _rules: RulesEngine
 var _pause: PauseMenu
+var _signals: TrafficSignals
 
 
 func _ready() -> void:
@@ -32,6 +33,12 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # so Esc still works while paused
 	_pause = PauseMenu.new()
 	add_child(_pause)
+	_pause.destination_typed.connect(func(text: String) -> void:
+		if text == "":
+			_nav.pick_destination()
+		elif not _nav.set_destination(text):
+			_hud.call("toast", "No street matching '%s'" % text)
+		_pause.hide_menu())
 	_minimap = MiniMap.new()
 	_minimap.target = _car
 	_hud.add_child(_minimap)
@@ -43,10 +50,16 @@ func _ready() -> void:
 	add_child(_voice)
 	_nav.announce.connect(func(text: String) -> void: _voice.say(text))
 	_nav.setup(_world, _car)
+	_pause.street_matcher = _nav.matching_streets
 	_hud.set("imperial", Units.imperial(_world))
+	_signals = TrafficSignals.new()
+	add_child(_signals)
+	_signals.setup(_world, _car, load("res://resources/signals.tres"))
 	_rules = RulesEngine.new()
 	add_child(_rules)
+	_rules.signals = _signals
 	_rules.setup(_world, _car, load("res://resources/rules.tres"))
+	print("signals: %d" % _signals.signals.size())
 	_rules.notice.connect(func(text: String, spoken: bool) -> void:
 		_hud.call("toast", text)
 		_hud.call("set_score", _rules.log.counts(), _rules.fines_total)
@@ -110,15 +123,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key := (event as InputEventKey).keycode
 	if not get_tree().paused:
 		if key == KEY_N:
-			_nav.pick_destination()
+			_pause.show_menu(_session_summary())
+			_pause.ask_destination()
 		return
+	if _pause.is_asking():
+		if key == KEY_ESCAPE:
+			_pause.show_menu(_session_summary())
+		return  # the text field has the keys
 	# Pause menu keys.
 	match key:
 		KEY_ESCAPE:
 			_pause.hide_menu()
 		KEY_N:
-			_nav.pick_destination()
-			_pause.hide_menu()
+			_pause.ask_destination()
 		KEY_V:
 			Session.cycle_vehicle()
 			Session.resume_transform = _car.global_transform

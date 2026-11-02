@@ -3,8 +3,16 @@ extends CanvasLayer
 ## In-drive menu on Esc: the world freezes behind a dark panel listing what you can do
 ## without leaving the drive. Built in code so it needs no scene.
 
+signal destination_typed(text: String)
+
 var _panel: PanelContainer
 var _text: Label
+var _entry: LineEdit
+var _matches: Label
+var _box: VBoxContainer
+var _asking := false
+## Set by the drive scene so the picker can show matching street names.
+var street_matcher: Callable
 
 
 func _ready() -> void:
@@ -25,15 +33,54 @@ func _ready() -> void:
 	style.set_content_margin_all(28)
 	_panel.add_theme_stylebox_override("panel", style)
 	add_child(_panel)
+	_box = VBoxContainer.new()
+	_panel.add_child(_box)
 	_text = Label.new()
 	_text.add_theme_font_size_override("font_size", 24)
-	_panel.add_child(_text)
+	_box.add_child(_text)
+	_entry = LineEdit.new()
+	_entry.placeholder_text = "Street name, then Enter (empty = surprise me)"
+	_entry.add_theme_font_size_override("font_size", 22)
+	_entry.custom_minimum_size = Vector2(520, 0)
+	_entry.visible = false
+	_entry.text_changed.connect(_on_typed)
+	_entry.text_submitted.connect(func(t: String) -> void:
+		_asking = false
+		destination_typed.emit(t.strip_edges()))
+	_box.add_child(_entry)
+	_matches = Label.new()
+	_matches.add_theme_font_size_override("font_size", 18)
+	_matches.modulate = Color(0.8, 0.9, 1.0)
+	_box.add_child(_matches)
+
+
+func is_asking() -> bool:
+	return _asking
+
+
+## Switch the panel to the destination prompt.
+func ask_destination() -> void:
+	_asking = true
+	_text.text = "WHERE TO?"
+	_entry.visible = true
+	_entry.text = ""
+	_matches.text = ""
+	_entry.grab_focus()
+
+
+func _on_typed(text: String) -> void:
+	if street_matcher.is_valid():
+		var names: PackedStringArray = street_matcher.call(text)
+		_matches.text = "\n".join(names)
 
 
 func show_menu(summary: String) -> void:
+	_asking = false
+	_entry.visible = false
+	_matches.text = ""
 	_text.text = "PAUSED\n\n" \
 		+ "  Esc  Keep driving\n" \
-		+ "  N    New destination\n" \
+		+ "  N    New destination (type a street, or Enter for random)\n" \
 		+ "  V    Change vehicle (stay here)\n" \
 		+ "  C    Switch camera\n" \
 		+ "  R    Put me back on the road\n" \

@@ -82,6 +82,38 @@ func pick_destination() -> void:
 	instruction = "No reachable destination found"
 
 
+## Route to a named street (substring, case-insensitive). False if unknown or unreachable.
+func set_destination(name_contains: String) -> bool:
+	var idx := world.find_spawn(name_contains)
+	var sp: Dictionary = world.spawns()[idx]
+	if not (sp["name"] as String).containsn(name_contains):
+		return false
+	var p: Array = sp["position"]
+	var pos := Vector3(p[0], p[1], p[2])
+	if not _route_to(pos):
+		return false
+	destination_name = str(sp["name"])
+	destination_pos = pos
+	_draw_destination()
+	destination_changed.emit(destination_name)
+	announce.emit("New destination: %s, %s away" % [destination_name, Units.spoken(_cum[_cum.size() - 1], _imperial)])
+	return true
+
+
+## Street names matching the text, for a picker.
+func matching_streets(text: String, limit: int = 8) -> PackedStringArray:
+	var out := PackedStringArray()
+	if text.strip_edges() == "":
+		return out
+	for sp: Dictionary in world.spawns():
+		var n: String = sp["name"]
+		if n.containsn(text) and not out.has(n):
+			out.append(n)
+			if out.size() >= limit:
+				break
+	return out
+
+
 func _route_to(pos: Vector3) -> bool:
 	var a := graph.nearest_node(car.global_position)
 	var b := graph.nearest_node(pos)

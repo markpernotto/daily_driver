@@ -162,3 +162,19 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   (40 degrees in 4 s), wrong way on a one-way (1.5 s), turn restrictions from OSM.
   HUD toast and running count; `tests/rules_test.gd` runs a stop sign, stops properly,
   and speeds on Northeast Revere Avenue: PASS. Signals, lessons and scoring are next.
+
+## Traffic lights, typed destinations, hood only (2026-11-02)
+
+- `TrafficSignals`: every OSM traffic_signals node gets its approaches grouped into two
+  axes by heading; phases alternate green 18 s, yellow 3.5 s, all-red 1.5 s, offset per
+  node from a hash of its id so intersections are not in step; single-axis signals
+  (mid-block crossings) go red 8 s in every 60. Far-side signal heads on 5 m poles with
+  lit lamps, built within 700 m of the car. Timing in `resources/signals.tres`.
+  Rule `red_light` ($265, spoken) when the stop line (4 m before the node) is crossed on
+  red; crossing on yellow is legal; every signal pass is logged with its state.
+  `tests/signals_test.gd`: red crossing flagged, green crossing clean, on Southeast 3rd
+  Street. Bend has 79 signals, Shreveport 651.
+- Pause menu N (or N while driving) asks for a street name with live matches; Enter on an
+  empty field picks a random destination.
+- From the seat only the hood is drawn now, one piece, full width (Mark: pillars, wheel
+  and dash were distracting and the fenders made the front look segmented).

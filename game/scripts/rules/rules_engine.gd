@@ -15,6 +15,9 @@ var config: RulesConfig
 var world: TileWorld
 var car: CarController
 var log: InfractionLog
+## Optional: traffic lights to judge red-light running against.
+var signals: TrafficSignals
+var _signal_ahead: Dictionary = {}  # node id → last along-distance to the stop line
 
 var _timer := 0.0
 var _edge_index := -1
@@ -86,6 +89,7 @@ func _physics_process(delta: float) -> void:
 	_check_wrong_way(dt, hit, mph, now, pos)
 	_check_stops(hit, mph, now, pos)
 	_check_roundabout(mph, now, pos)
+	_check_signals(mph, now, pos)
 
 
 # ---------------------------------------------------------------- bookkeeping
@@ -306,6 +310,34 @@ static func _class_rank(h: String) -> int:
 	var base := h.replace("_link", "")
 	var i := ORDER.find(base)
 	return i if i >= 0 else ORDER.size()
+
+
+## Red light: crossing the stop line of a signal on the current edge while its phase is red.
+func _check_signals(mph: float, now: float, pos: Vector3) -> void:
+	if signals == null or _edge.is_empty() or absf(mph) < 0.5:
+		return
+	var pts: Array = _edge["points"]
+	var nodes: Array = _edge["nodes"]
+	var forward := -car.global_transform.basis.z
+	for i in mini(pts.size(), nodes.size()):
+		var nid := int(nodes[i])
+		var phase := signals.phase_for(nid, _edge_index, _edge_dir)
+		if phase < 0:
+			continue
+		var npos := Vector3(pts[i][0], pts[i][1], pts[i][2])
+		var to_node := npos - pos
+		to_node.y = 0.0
+		if to_node.length() > 80.0:
+			continue
+		var ahead := to_node.dot(forward) - signals.config.stop_line_m  # distance to the stop line
+		var prev: float = _signal_ahead.get(nid, INF)
+		_signal_ahead[nid] = ahead
+		if prev > 0.0 and ahead <= 0.0 and prev != INF:
+			var st := signals.state(nid, phase, now)
+			if st == TrafficSignals.RED:
+				_emit("red_light", "major", "RAN A RED LIGHT", {"node": nid, "phase": phase}, now, pos)
+			else:
+				log.write({"type": "signal_pass", "node": nid, "state": ["red", "yellow", "green"][st], "speed_mph": snappedf(absf(mph), 0.1)})
 
 
 func _check_roundabout(mph: float, now: float, pos: Vector3) -> void:
