@@ -178,6 +178,68 @@ def ribbon_mesh(centerline_xyz: np.ndarray, width: float) -> tuple[np.ndarray, n
     return verts, np.array(faces, dtype=np.int64)
 
 
+def offset_polyline(centerline_xyz: np.ndarray, offset: float) -> np.ndarray:
+    """Shift a 3-D polyline sideways in the XZ plane: positive offset is left of travel."""
+    c = np.asarray(centerline_xyz, dtype=np.float64)
+    t = np.zeros_like(c)
+    t[1:-1] = c[2:] - c[:-2]
+    t[0] = c[1] - c[0]
+    t[-1] = c[-1] - c[-2]
+    t[:, 1] = 0.0
+    norms = np.linalg.norm(t, axis=1)
+    norms[norms == 0] = 1.0
+    t /= norms[:, None]
+    left = np.column_stack([t[:, 2], np.zeros(len(c)), -t[:, 0]])
+    return c + left * offset
+
+
+def marking_offsets(way: Way, width: float, roads_cfg: dict) -> list[tuple[float, str]]:
+    """Lateral offsets (m, left positive) and kinds ("center", "lane", "edge") of painted lines.
+
+    Lane count comes from the `lanes` tag, else the width divided by the configured lane width.
+    """
+    mc = roads_cfg["markings"]
+    if not mc.get("enabled", True) or way.highway in mc.get("skip_classes", []):
+        return []
+    lane_w = float(roads_cfg["lane_width_m"])
+    n = way.lanes or max(1, int(round(width / lane_w)))
+    spacing = width / n
+    out: list[tuple[float, str]] = []
+    if way.oneway:
+        out += [(width / 2.0 - spacing * k, "lane") for k in range(1, n)]
+    else:
+        out.append((0.0, "center"))
+        out += [(s * spacing * k, "lane") for k in range(1, n // 2) for s in (1.0, -1.0)]
+    inset = width / 2.0 - float(mc["edge_inset_m"])
+    if inset > 0.5:
+        out += [(inset, "edge"), (-inset, "edge")]
+    return out
+
+
+def keep_outside(points_xyz: np.ndarray, circles: list[tuple[np.ndarray, float]]) -> np.ndarray:
+    """Boolean mask of polyline points farther than each circle's radius (XZ distance)."""
+    p = np.asarray(points_xyz, dtype=np.float64)
+    keep = np.ones(len(p), dtype=bool)
+    for center, radius in circles:
+        d = np.hypot(p[:, 0] - center[0], p[:, 2] - center[2])
+        keep &= d > radius
+    return keep
+
+
+def runs(mask: np.ndarray, min_len: int = 2) -> list[np.ndarray]:
+    """Index arrays of consecutive True runs at least min_len long."""
+    out: list[np.ndarray] = []
+    start = None
+    for i, v in enumerate(list(mask) + [False]):
+        if v and start is None:
+            start = i
+        elif not v and start is not None:
+            if i - start >= min_len:
+                out.append(np.arange(start, i))
+            start = None
+    return out
+
+
 def disc_mesh(
     center_xyz: np.ndarray, radius: float, segments: int = 16
 ) -> tuple[np.ndarray, np.ndarray]:

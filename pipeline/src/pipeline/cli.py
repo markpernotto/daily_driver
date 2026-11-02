@@ -37,8 +37,8 @@ def cmd_build(cfg: Config, flat: bool) -> int:
 
         dem = Dem(fetch_dem.fetch_and_mosaic(cfg), cfg.epsg)
     frame = _frame(cfg, dem)
-    roads, graph = export.build_roads(cfg, frame, osm, dem)
-    out = export.write_tiles(cfg, frame, roads, graph, dem, cfg.path("out_dir"))
+    layers, graph = export.build_roads(cfg, frame, osm, dem)
+    out = export.write_tiles(cfg, frame, layers, graph, dem, cfg.path("out_dir"))
     if dem:
         dem.close()
     print(f"wrote {out}")

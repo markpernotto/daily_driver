@@ -36,16 +36,26 @@ def test_flat_build(tmp_path):
     osm = parse_overpass(NET, cfg.drivable_classes)
     lat, lon = cfg.origin_latlon
     frame = LocalFrame.from_origin(lat, lon, cfg.epsg, base_elevation=0.0)
-    (verts, faces), graph = build_roads(cfg, frame, osm, dem=None)
+    layers, graph = build_roads(cfg, frame, osm, dem=None)
+    verts, faces = layers["roads"]
     assert len(faces) > 0 and np.isfinite(verts).all()
+    # Two-way Wall St gets a center line; one-way Oregon Ave gets edge lines only.
+    assert len(layers["markings_center"][1]) > 0 and len(layers["markings_lane"][1]) > 0
+    assert layers["markings_center"][0][:, 1].min() > verts[:, 1].min()
     # Ribbons sit at lift + class offset above Y=0.
     assert verts[:, 1].min() >= cfg.roads["lift_m"]
     assert len(graph["edges"]) == 2
     assert graph["edges"][1]["oneway"] == 1
     assert graph["controls"][0]["type"] == "give_way"
     assert graph["edges"][0]["maxspeed_mps"] > 0
-    meta_path = write_tiles(cfg, frame, (verts, faces), graph, None, tmp_path)
+    meta_path = write_tiles(cfg, frame, layers, graph, None, tmp_path)
     meta = json.loads(meta_path.read_text())
     assert meta["tiles"] and all((tmp_path / f"{t['name']}.glb").exists() for t in meta["tiles"])
+    assert meta["flat"] is True
+    glb = (tmp_path / f"{meta['tiles'][0]['name']}.glb").read_bytes()
+    header = json.loads(glb[20 : 20 + int.from_bytes(glb[12:16], "little")])
+    names = {n["name"] for n in header["nodes"]}
+    assert {"roads", "terrain", "markings_center"} <= names
+    assert {m["name"] for m in header["materials"]} >= {"roads", "terrain"}
     assert "OpenStreetMap" in meta["attribution"]
     assert meta["spawns"] and "yaw_deg" in meta["spawns"][0]

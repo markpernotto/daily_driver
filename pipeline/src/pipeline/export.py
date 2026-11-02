@@ -17,9 +17,13 @@ from pipeline.roads import (
     class_lift_m,
     densify,
     disc_mesh,
+    keep_outside,
+    marking_offsets,
+    offset_polyline,
     ribbon_mesh,
     road_maxspeed_mps,
     road_width_m,
+    runs,
     smooth_heights,
 )
 from pipeline.terrain import Dem, grid_mesh
@@ -37,16 +41,35 @@ def _concat(meshes: list[tuple[np.ndarray, np.ndarray]]) -> tuple[np.ndarray, np
     return np.vstack(vs), np.vstack(fs)
 
 
+Layers = dict[str, tuple[np.ndarray, np.ndarray]]
+"""Mesh layers by name: roads, markings_center, markings_lane. Each a (verts, faces) pair."""
+
+
 def build_roads(
     cfg: Config, frame: LocalFrame, osm: OsmData, dem: Dem | None
-) -> tuple[tuple[np.ndarray, np.ndarray], dict]:
-    """Return ((verts, faces) for all roads, road graph dict for tiles.json)."""
+) -> tuple[Layers, dict]:
+    """Return (mesh layers, road graph dict for tiles.json)."""
     rc = cfg.roads
-    meshes: list[tuple[np.ndarray, np.ndarray]] = []
+    road_meshes: list[tuple[np.ndarray, np.ndarray]] = []
+    center_meshes: list[tuple[np.ndarray, np.ndarray]] = []
+    lane_meshes: list[tuple[np.ndarray, np.ndarray]] = []
     edges = []
+    # Pass 1: which nodes are junctions (shared by ≥ 2 ways) and how wide the widest way is.
     node_degree: dict[int, int] = defaultdict(int)
     node_max_width: dict[int, float] = defaultdict(float)
+    widths: dict[int, float] = {}
+    for w in osm.ways:
+        widths[w.osm_id] = road_width_m(w, rc)
+        for nid in w.node_ids:
+            node_degree[nid] += 1
+            node_max_width[nid] = max(node_max_width[nid], widths[w.osm_id])
     node_xyz: dict[int, np.ndarray] = {}
+    mark_lift = float(rc["markings"]["lift_mm"]) / 1000.0
+    mark_w = {
+        "center": float(rc["markings"]["center_width_m"]),
+        "lane": float(rc["markings"]["line_width_m"]),
+        "edge": float(rc["markings"]["line_width_m"]),
+    }
     for w in osm.ways:
         pts = np.array([[osm.nodes[n].lat, osm.nodes[n].lon] for n in w.node_ids if n in osm.nodes])
         if len(pts) < 2:
@@ -61,18 +84,30 @@ def build_roads(
             h = np.full(len(dense), frame.base_elevation)
         lift = class_lift_m(w, rc)
         xyz = frame.local_to_godot(dense, h + lift)
-        width = road_width_m(w, rc)
-        meshes.append(ribbon_mesh(xyz, width))
+        width = widths[w.osm_id]
+        road_meshes.append(ribbon_mesh(xyz, width))
         # Graph bookkeeping on original nodes.
         if dem is None:
             node_h = np.full(len(en), frame.base_elevation)
         else:
             node_h = _sample_nodes(dem, frame, en)
         node_xyz_way = frame.local_to_godot(en, node_h + lift)
+        junctions = []
         for nid, p in zip(w.node_ids, node_xyz_way, strict=False):
-            node_degree[nid] += 1
-            node_max_width[nid] = max(node_max_width[nid], width)
             node_xyz[nid] = p
+            if node_degree[nid] >= 2:
+                junctions.append((p, node_max_width[nid] / 2.0))
+        # Painted lines, broken where the way passes through a junction disc.
+        offsets = marking_offsets(w, width, rc)
+        if offsets:
+            keep = keep_outside(xyz, junctions)
+            lifted = xyz + np.array([0.0, mark_lift, 0.0])
+            for idx in runs(keep):
+                for off, kind in offsets:
+                    line = offset_polyline(lifted[idx], off)
+                    (center_meshes if kind == "center" else lane_meshes).append(
+                        ribbon_mesh(line, mark_w[kind])
+                    )
         edges.append(
             {
                 "id": w.osm_id,
@@ -92,7 +127,7 @@ def build_roads(
     # Junction discs where ≥ 2 ways meet (degree counts way memberships, so shared node ≥ 2).
     for nid, deg in node_degree.items():
         if deg >= 2 and nid in node_xyz:
-            meshes.append(disc_mesh(node_xyz[nid], node_max_width[nid] / 2.0))
+            road_meshes.append(disc_mesh(node_xyz[nid], node_max_width[nid] / 2.0))
     controls = []
     for n in osm.control_nodes(cfg.control_node_tags):
         en = frame.latlon_to_local(np.array([n.lat]), np.array([n.lon]))
@@ -115,7 +150,12 @@ def build_roads(
         "restrictions": [vars(r) for r in osm.restrictions],
         "nodes": {str(k): np.round(v, 3).tolist() for k, v in node_xyz.items()},
     }
-    return _concat(meshes), graph
+    layers: Layers = {
+        "roads": _concat(road_meshes),
+        "markings_center": _concat(center_meshes),
+        "markings_lane": _concat(lane_meshes),
+    }
+    return layers, graph
 
 
 def _sample_nodes(dem: Dem, frame: LocalFrame, en: np.ndarray) -> np.ndarray:
@@ -123,29 +163,60 @@ def _sample_nodes(dem: Dem, frame: LocalFrame, en: np.ndarray) -> np.ndarray:
     return np.where(np.isnan(h), frame.base_elevation, h)
 
 
+def _colored(verts: np.ndarray, faces: np.ndarray, rgb: list[float], name: str) -> trimesh.Trimesh:
+    mat = trimesh.visual.material.PBRMaterial(
+        name=name, baseColorFactor=[*rgb, 1.0], metallicFactor=0.0, roughnessFactor=0.95
+    )
+    mesh = trimesh.Trimesh(verts, faces, process=False)
+    mesh.visual = trimesh.visual.TextureVisuals(material=mat)
+    return mesh
+
+
+def _ground_quad(frame: LocalFrame, key: TileKey, size: float) -> tuple[np.ndarray, np.ndarray]:
+    """Flat tile floor at the base elevation for builds without a DEM, so nothing falls forever."""
+    min_x, min_z, max_x, max_z = tile_bounds(key, size)
+    verts = np.array(
+        [[min_x, 0.0, min_z], [max_x, 0.0, min_z], [max_x, 0.0, max_z], [min_x, 0.0, max_z]]
+    )
+    faces = np.array([[0, 2, 1], [0, 3, 2]], dtype=np.int64)
+    return verts, faces
+
+
 def write_tiles(
     cfg: Config,
     frame: LocalFrame,
-    roads: tuple[np.ndarray, np.ndarray],
+    layers: Layers,
     graph: dict,
     dem: Dem | None,
     out_dir: Path,
 ) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     size = cfg.tile_size_m
-    road_tiles = split_faces_by_tile(*roads, size)
-    keys: set[TileKey] = set(road_tiles)
+    colors = cfg.roads["colors"]
+    layer_color = {
+        "roads": colors["asphalt"],
+        "markings_center": colors["center_line"],
+        "markings_lane": colors["lane_line"],
+    }
+    tiled = {name: split_faces_by_tile(*mesh, size) for name, mesh in layers.items()}
+    keys: set[TileKey] = set()
+    for t in tiled.values():
+        keys |= set(t)
     tiles_meta = []
     for key in sorted(keys, key=lambda k: (k.x, k.z)):
         scene = trimesh.Scene()
-        rv, rf = road_tiles[key]
-        scene.add_geometry(trimesh.Trimesh(rv, rf, process=False), node_name="roads")
+        for name in ("roads", "markings_center", "markings_lane"):
+            if key in tiled[name]:
+                v, f = tiled[name][key]
+                scene.add_geometry(_colored(v, f, layer_color[name], name), node_name=name)
         if dem is not None:
             min_x, min_z, _, _ = tile_bounds(key, size)
             tv, tf = grid_mesh(
                 frame, dem, min_x, min_z, size, float(cfg.raw["terrain"]["spacing_m"])
             )
-            scene.add_geometry(trimesh.Trimesh(tv, tf, process=False), node_name="terrain")
+        else:
+            tv, tf = _ground_quad(frame, key, size)
+        scene.add_geometry(_colored(tv, tf, colors["ground"], "terrain"), node_name="terrain")
         path = out_dir / f"{key.name}.glb"
         scene.export(path)
         tiles_meta.append(
@@ -168,6 +239,7 @@ def write_tiles(
             "base_elevation_m": frame.base_elevation,
         },
         "tile_size_m": size,
+        "flat": dem is None,
         "tiles": tiles_meta,
         "spawns": spawns,
         "graph": graph,

@@ -69,6 +69,21 @@ roads:
     - secondary_link
     - tertiary_link
   roundabout_island_lift_m: 0.3
+  # Painted lines: a yellow center line on two-way roads, white lane dividers and edge lines.
+  # Lines stop short of junction discs so side streets are not crossed by the main road's paint.
+  markings:
+    enabled: true
+    skip_classes: [service]
+    center_width_m: 0.15
+    line_width_m: 0.1
+    edge_inset_m: 0.25     # edge line center this far inside the ribbon edge
+    lift_mm: 10            # above the road ribbon
+  # Base colors (linear RGB 0..1) written into the glb materials.
+  colors:
+    asphalt: [0.22, 0.22, 0.24]
+    ground: [0.40, 0.44, 0.30]
+    center_line: [0.95, 0.78, 0.15]
+    lane_line: [0.92, 0.92, 0.90]
 
 buildings:
   enabled: false

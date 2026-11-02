@@ -113,3 +113,28 @@ def test_disc_faces_up():
     for tri in f:
         a, b, c = v[tri]
         assert np.cross(b - a, c - a)[1] > 0
+
+
+def test_marking_offsets_two_way_and_one_way():
+    from pipeline.config import Config
+    from pipeline.roads import Way, keep_outside, marking_offsets, offset_polyline, runs
+
+    rc = Config.load("config.yaml").roads
+    two_way = Way(1, "residential", [1, 2], {"lanes": "2"})
+    kinds = [k for _, k in marking_offsets(two_way, 7.0, rc)]
+    assert kinds == ["center", "edge", "edge"]
+    four_lane = Way(2, "primary", [1, 2], {"lanes": "4"})
+    assert [k for _, k in marking_offsets(four_lane, 14.0, rc)].count("lane") == 2
+    one_way = Way(3, "tertiary", [1, 2], {"oneway": "yes", "lanes": "2"})
+    offs = marking_offsets(one_way, 7.0, rc)
+    assert "center" not in [k for _, k in offs] and (0.0, "lane") in offs
+    assert marking_offsets(Way(4, "service", [1, 2]), 5.0, rc) == []
+    line = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, -10.0]])  # heading -Z (forward)
+    left = offset_polyline(line, 2.0)
+    assert np.allclose(left[:, 0], -2.0)  # left of -Z travel is -X
+    keep = keep_outside(line, [(np.array([0.0, 0.0, 0.0]), 3.0)])
+    assert keep.tolist() == [False, True]
+    assert [r.tolist() for r in runs(np.array([True, True, False, True, True, True]))] == [
+        [0, 1],
+        [3, 4, 5],
+    ]
