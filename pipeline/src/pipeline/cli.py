@@ -103,6 +103,9 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build", help="fetch data and write tiles")
     b.add_argument("--flat", action="store_true", help="skip DEM; roads on a flat plane (Phase 2)")
+    b.add_argument(
+        "--spacing", type=float, default=None, help="terrain mesh spacing in m (overrides config)"
+    )
     sub.add_parser("fetch-osm", help="fetch and cache OSM only")
     sub.add_parser("fetch-dem", help="fetch and mosaic DEM only")
     sub.add_parser("clean", help="remove build outputs (keeps raw cache)")
@@ -110,6 +113,8 @@ def main(argv: list[str] | None = None) -> int:
     cfg = Config.load(Path(args.config), args.city)
     print(f"city: {cfg.city['name']} ({cfg.city_id})")
     if args.cmd == "build":
+        if getattr(args, "spacing", None):
+            cfg.raw["terrain"]["spacing_m"] = float(args.spacing)
         return cmd_build(cfg, args.flat)
     if args.cmd == "fetch-osm":
         from pipeline import fetch_osm

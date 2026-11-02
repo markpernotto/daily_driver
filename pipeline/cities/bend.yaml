@@ -39,3 +39,17 @@ roads:
     primary_link: 30
     secondary_link: 25
     tertiary_link: 25
+
+# Terrain detail for Bend: USGS lidar (OPR, 0.5 m, 434 tiles, 2.4 GB) mosaicked at 2.5 m,
+# drawn on a 5 m mesh (4x the triangles of 10 m; fine on the Mac, heavy for the Quest:
+# build the Quest tiles with `--spacing 10`).
+terrain:
+  spacing_m: 5.0
+  mosaic_res_m: 2.5
+
+sources:
+  dem_datasets:
+    - name: "Original Product Resolution (OPR) Digital Elevation Model (DEM)"
+      title_contains: "Original Product Resolution"
+    - name: "National Elevation Dataset (NED) 1/3 arc-second"
+      title_contains: "1/3 Arc Second"

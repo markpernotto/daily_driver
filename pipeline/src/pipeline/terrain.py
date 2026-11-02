@@ -27,7 +27,7 @@ class Dem:
             if ds.nodata is not None:
                 self.data[self.data == ds.nodata] = np.nan
             self.inv = ~ds.transform
-            self.to_dem = Transformer.from_crs(f"EPSG:{epsg}", ds.crs, always_xy=True)
+            self.to_dem = Transformer.from_crs(f"EPSG:{epsg}", ds.crs.to_wkt(), always_xy=True)
         self.rows, self.cols = self.data.shape
 
     def sample_utm(self, en: np.ndarray) -> np.ndarray:
