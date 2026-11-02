@@ -1,4 +1,10 @@
-"""DEM sampling and heightmap meshes."""
+"""DEM sampling and the heightfield that terrain tiles and road profiles share.
+
+Roads and terrain must agree, or a road sampled straight from the DEM dips under the coarser
+terrain mesh between grid points. So the DEM is resampled once onto a regular grid aligned
+to the tile grid (the Heightfield), roads take their heights from that grid with the same
+triangle interpolation the mesh uses, and the grid is then graded under each road.
+"""
 
 from __future__ import annotations
 
@@ -10,49 +16,157 @@ from pipeline.projection import LocalFrame
 
 
 class Dem:
-    """Thin wrapper over a GeoTIFF that samples elevation at UTM coordinates."""
+    """A GeoTIFF loaded into memory, sampled bilinearly at UTM coordinates."""
 
     def __init__(self, path: Path, epsg: int):
         import rasterio
         from pyproj import Transformer
 
-        self.ds = rasterio.open(path)
-        self.to_dem = Transformer.from_crs(f"EPSG:{epsg}", self.ds.crs, always_xy=True)
-        self.nodata = self.ds.nodata
+        with rasterio.open(path) as ds:
+            self.data = ds.read(1).astype(np.float64)
+            if ds.nodata is not None:
+                self.data[self.data == ds.nodata] = np.nan
+            self.inv = ~ds.transform
+            self.to_dem = Transformer.from_crs(f"EPSG:{epsg}", ds.crs, always_xy=True)
+        self.rows, self.cols = self.data.shape
 
     def sample_utm(self, en: np.ndarray) -> np.ndarray:
+        """Elevation at (N, 2) UTM east/north; NaN outside the raster or over nodata."""
+        en = np.asarray(en, dtype=np.float64)
         xs, ys = self.to_dem.transform(en[:, 0], en[:, 1])
-        vals = np.array([v[0] for v in self.ds.sample(zip(xs, ys, strict=True))], dtype=np.float64)
-        if self.nodata is not None:
-            vals[vals == self.nodata] = np.nan
-        return vals
+        c, r = self.inv * (np.asarray(xs), np.asarray(ys))
+        c = np.asarray(c) - 0.5  # pixel centers
+        r = np.asarray(r) - 0.5
+        out = np.full(len(en), np.nan)
+        ok = (c >= 0) & (r >= 0) & (c <= self.cols - 1) & (r <= self.rows - 1)
+        c0 = np.clip(np.floor(c[ok]).astype(int), 0, self.cols - 2)
+        r0 = np.clip(np.floor(r[ok]).astype(int), 0, self.rows - 2)
+        fc = c[ok] - c0
+        fr = r[ok] - r0
+        d = self.data
+        out[ok] = (
+            d[r0, c0] * (1 - fc) * (1 - fr)
+            + d[r0, c0 + 1] * fc * (1 - fr)
+            + d[r0 + 1, c0] * (1 - fc) * fr
+            + d[r0 + 1, c0 + 1] * fc * fr
+        )
+        return out
 
     def close(self) -> None:
-        self.ds.close()
+        self.data = np.zeros((0, 0))
 
 
-def grid_mesh(
-    frame: LocalFrame,
-    dem: Dem,
-    min_x: float,
-    min_z: float,
-    size: float,
-    spacing: float,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Flat-shaded heightmap for one tile in Godot axes. Returns (verts, faces)."""
-    n = int(round(size / spacing)) + 1
-    xs = min_x + np.arange(n) * spacing
-    zs = min_z + np.arange(n) * spacing
-    gx, gz = np.meshgrid(xs, zs, indexing="xy")
-    local_en = np.column_stack([gx.ravel(), -gz.ravel()])
-    utm = local_en + np.array([frame.origin_e, frame.origin_n])
-    h = dem.sample_utm(utm)
-    h = np.where(np.isnan(h), np.nanmean(h) if np.any(~np.isnan(h)) else 0.0, h)
-    verts = frame.local_to_godot(local_en, h)
-    faces = []
-    for r in range(n - 1):
-        for c in range(n - 1):
-            i = r * n + c
-            faces.append([i, i + n, i + 1])
-            faces.append([i + 1, i + n, i + n + 1])
-    return verts, np.array(faces, dtype=np.int64)
+class Heightfield:
+    """Regular elevation grid in Godot X/Z, aligned to the tile grid, absolute elevations."""
+
+    def __init__(self, min_x: float, min_z: float, spacing: float, heights: np.ndarray):
+        self.min_x = min_x
+        self.min_z = min_z
+        self.spacing = spacing
+        self.h = heights  # [row (z), col (x)]
+        self.rows, self.cols = heights.shape
+
+    @classmethod
+    def from_dem(
+        cls,
+        frame: LocalFrame,
+        dem: Dem,
+        min_x: float,
+        min_z: float,
+        max_x: float,
+        max_z: float,
+        spacing: float,
+        tile_size: float,
+    ) -> Heightfield:
+        """Sample the DEM on a grid whose origin and extent snap to whole tiles."""
+        min_x = np.floor(min_x / tile_size) * tile_size
+        min_z = np.floor(min_z / tile_size) * tile_size
+        max_x = np.ceil(max_x / tile_size) * tile_size
+        max_z = np.ceil(max_z / tile_size) * tile_size
+        cols = int(round((max_x - min_x) / spacing)) + 1
+        rows = int(round((max_z - min_z) / spacing)) + 1
+        xs = min_x + np.arange(cols) * spacing
+        zs = min_z + np.arange(rows) * spacing
+        gx, gz = np.meshgrid(xs, zs, indexing="xy")
+        local_en = np.column_stack([gx.ravel(), -gz.ravel()])
+        h = dem.sample_utm(local_en + np.array([frame.origin_e, frame.origin_n]))
+        fill = float(np.nanmean(h)) if np.any(~np.isnan(h)) else frame.base_elevation
+        h = np.where(np.isnan(h), fill, h).reshape(rows, cols)
+        return cls(float(min_x), float(min_z), spacing, h)
+
+    def height_at(self, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+        """Elevation at Godot (x, z), interpolated on the same triangles the tile mesh draws."""
+        x = np.asarray(x, dtype=np.float64)
+        z = np.asarray(z, dtype=np.float64)
+        fx = (x - self.min_x) / self.spacing
+        fz = (z - self.min_z) / self.spacing
+        c0 = np.clip(np.floor(fx).astype(int), 0, self.cols - 2)
+        r0 = np.clip(np.floor(fz).astype(int), 0, self.rows - 2)
+        u = np.clip(fx - c0, 0.0, 1.0)
+        v = np.clip(fz - r0, 0.0, 1.0)
+        h00 = self.h[r0, c0]
+        h01 = self.h[r0, c0 + 1]
+        h10 = self.h[r0 + 1, c0]
+        h11 = self.h[r0 + 1, c0 + 1]
+        # Cell split along the (r+1, c) to (r, c+1) diagonal, as in tile_mesh.
+        lower = h00 + u * (h01 - h00) + v * (h10 - h00)
+        upper = h11 + (1 - u) * (h10 - h11) + (1 - v) * (h01 - h11)
+        return np.where(u + v <= 1.0, lower, upper)
+
+    def carve(self, xz: np.ndarray, heights: np.ndarray, radius: np.ndarray, below: float) -> None:
+        """Grade the grid to the road: every vertex within `radius` of a road sample takes the
+        height of its nearest sample, minus `below`. Nearest sample wins where roads overlap."""
+        xz = np.asarray(xz, dtype=np.float64)
+        heights = np.asarray(heights, dtype=np.float64)
+        radius = np.broadcast_to(np.asarray(radius, dtype=np.float64), (len(xz),))
+        if len(xz) == 0:
+            return
+        best = np.full(self.h.shape, np.inf)
+        reach = int(np.ceil(radius.max() / self.spacing))
+        cc = np.round((xz[:, 0] - self.min_x) / self.spacing).astype(int)
+        rc = np.round((xz[:, 1] - self.min_z) / self.spacing).astype(int)
+        for dr in range(-reach, reach + 1):
+            for dc in range(-reach, reach + 1):
+                r = rc + dr
+                c = cc + dc
+                ok = (r >= 0) & (r < self.rows) & (c >= 0) & (c < self.cols)
+                vx = self.min_x + c * self.spacing
+                vz = self.min_z + r * self.spacing
+                d = np.hypot(vx - xz[:, 0], vz - xz[:, 1])
+                ok &= d <= radius
+                if not ok.any():
+                    continue
+                ri, ci, di = r[ok], c[ok], d[ok]
+                np.minimum.at(best, (ri, ci), di)
+                win = di <= best[ri, ci]
+                self.h[ri[win], ci[win]] = heights[ok][win] - below
+
+    def covers_tile(self, min_x: float, min_z: float, size: float) -> bool:
+        n = int(round(size / self.spacing)) + 1
+        c0 = int(round((min_x - self.min_x) / self.spacing))
+        r0 = int(round((min_z - self.min_z) / self.spacing))
+        return c0 >= 0 and r0 >= 0 and c0 + n <= self.cols and r0 + n <= self.rows
+
+    def tile_mesh(
+        self, frame: LocalFrame, min_x: float, min_z: float, size: float
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Verts and faces for one tile in Godot axes, flat-shaded, Y relative to the frame."""
+        n = int(round(size / self.spacing)) + 1
+        c0 = int(round((min_x - self.min_x) / self.spacing))
+        r0 = int(round((min_z - self.min_z) / self.spacing))
+        block = self.h[r0 : r0 + n, c0 : c0 + n]
+        if block.shape != (n, n):
+            raise ValueError(f"tile at ({min_x}, {min_z}) lies outside the heightfield")
+        xs = min_x + np.arange(n) * self.spacing
+        zs = min_z + np.arange(n) * self.spacing
+        gx, gz = np.meshgrid(xs, zs, indexing="xy")
+        verts = np.column_stack([gx.ravel(), block.ravel() - frame.base_elevation, gz.ravel()])
+        idx = np.arange(n * n).reshape(n, n)
+        i = idx[:-1, :-1].ravel()
+        faces = np.vstack(
+            [
+                np.column_stack([i, i + n, i + 1]),
+                np.column_stack([i + 1, i + n, i + n + 1]),
+            ]
+        )
+        return verts, faces.astype(np.int64)

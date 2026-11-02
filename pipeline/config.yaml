@@ -6,7 +6,13 @@ tiles:
   size_m: 500
 
 terrain:
-  spacing_m: 10.0        # heightmap grid spacing after decimation
+  spacing_m: 10.0        # heightfield grid spacing; terrain mesh and road profiles share it
+  dem_margin_deg: 0.01   # DEM crop margin around the bbox
+  # Grading: ground within road half-width + carve_margin_m of a road centerline is pulled to
+  # the road's height minus carve_below_m, so no terrain pokes through the ribbon.
+  carve_margin_m: 4.0
+  carve_below_m: 0.05
+  carve_sample_m: 1.0    # road centerline resampled this finely before grading
 
 roads:
   densify_m: 5.0         # centerline sample spacing
@@ -105,10 +111,15 @@ sources:
   user_agent: "bend-drive-pipeline/0.1 (https://github.com/markpernotto; Facet Build, LLC)"
   overpass_url: https://overpass-api.de/api/interpreter
   tnm_products_url: https://tnmaccess.nationalmap.gov/api/v1/products
-  # Preferred first; falls back to the next dataset if the first has no coverage.
+  # Preferred first; falls back to the next dataset if the first has no coverage. The
+  # 1/3 arc-second (about 10 m) product matches the terrain spacing and is ~400 MB per 1°
+  # cell; the 1 m product is far larger and only worth it with a finer spacing_m.
+  # title_contains filters out the coarser products The National Map lists under each name.
   dem_datasets:
-    - "Digital Elevation Model (DEM) 1 meter"
-    - "National Elevation Dataset (NED) 1/3 arc-second"
+    - name: "National Elevation Dataset (NED) 1/3 arc-second"
+      title_contains: "1/3 Arc Second"
+    - name: "Digital Elevation Model (DEM) 1 meter"
+      title_contains: "1 meter"
 
 paths:
   raw_dir: ../data/raw

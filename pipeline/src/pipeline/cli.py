@@ -30,19 +30,43 @@ def cmd_build(cfg: Config, flat: bool) -> int:
     print(
         f"OSM: {len(osm.ways)} ways, {len(osm.nodes)} nodes, {len(osm.restrictions)} restrictions"
     )
-    dem = None
-    if not flat:
+    hf = None
+    if flat:
+        frame = _frame(cfg, None)
+    else:
         from pipeline import fetch_dem
-        from pipeline.terrain import Dem
+        from pipeline.terrain import Dem, Heightfield
 
         dem = Dem(fetch_dem.fetch_and_mosaic(cfg), cfg.epsg)
-    frame = _frame(cfg, dem)
-    layers, graph = export.build_roads(cfg, frame, osm, dem)
-    out = export.write_tiles(cfg, frame, layers, graph, dem, cfg.path("out_dir"))
-    if dem:
+        frame = _frame(cfg, dem)
+        hf = Heightfield.from_dem(
+            frame,
+            dem,
+            *_bbox_extent(cfg, frame),
+            float(cfg.raw["terrain"]["spacing_m"]),
+            cfg.tile_size_m,
+        )
         dem.close()
+        print(
+            f"heightfield: {hf.cols}x{hf.rows} at {hf.spacing} m, "
+            f"{hf.h.min():.0f}..{hf.h.max():.0f} m, base {frame.base_elevation:.1f} m"
+        )
+    layers, graph = export.build_roads(cfg, frame, osm, hf)
+    out = export.write_tiles(cfg, frame, layers, graph, hf, cfg.path("out_dir"))
     print(f"wrote {out}")
     return 0
+
+
+def _bbox_extent(cfg: Config, frame: LocalFrame) -> tuple[float, float, float, float]:
+    """(min_x, min_z, max_x, max_z) in Godot axes covering the city bbox."""
+    import numpy as np
+
+    b = cfg.bbox
+    corners = frame.latlon_to_local(
+        np.array([b.south, b.south, b.north, b.north]), np.array([b.west, b.east, b.west, b.east])
+    )
+    xs, zs = corners[:, 0], -corners[:, 1]
+    return float(xs.min()), float(zs.min()), float(xs.max()), float(zs.max())
 
 
 def cmd_clean(cfg: Config) -> int:

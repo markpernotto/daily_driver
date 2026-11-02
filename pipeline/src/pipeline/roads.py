@@ -110,19 +110,38 @@ def class_lift_m(way: Way, roads_cfg: dict) -> float:
     return float(roads_cfg["lift_m"]) + float(mm) / 1000.0
 
 
-def densify(points: np.ndarray, spacing: float) -> np.ndarray:
-    """Resample a 2-D polyline (N, 2) to roughly even spacing, keeping original vertices."""
-    pts = np.asarray(points, dtype=np.float64)
+def resample_3d(points_xyz: np.ndarray, spacing: float) -> np.ndarray:
+    """Linear resample of a 3-D polyline at roughly even spacing (for grading samples)."""
+    pts = np.asarray(points_xyz, dtype=np.float64)
     if len(pts) < 2:
         return pts
+    seg = np.linalg.norm(np.diff(pts[:, [0, 2]], axis=0), axis=1)
+    s = np.concatenate([[0.0], np.cumsum(seg)])
+    n = max(2, int(np.ceil(s[-1] / spacing)) + 1)
+    t = np.linspace(0.0, s[-1], n)
+    return np.column_stack([np.interp(t, s, pts[:, i]) for i in range(3)])
+
+
+def densify(points: np.ndarray, spacing: float) -> np.ndarray:
+    """Resample a 2-D polyline (N, 2) to roughly even spacing, keeping original vertices."""
+    return densify_indexed(points, spacing)[0]
+
+
+def densify_indexed(points: np.ndarray, spacing: float) -> tuple[np.ndarray, np.ndarray]:
+    """densify() plus the index of each original vertex in the dense output."""
+    pts = np.asarray(points, dtype=np.float64)
+    if len(pts) < 2:
+        return pts, np.arange(len(pts))
     out = [pts[0]]
+    index = [0]
     for a, b in zip(pts[:-1], pts[1:], strict=True):
         seg = b - a
         length = float(np.hypot(*seg))
         n = max(1, int(np.ceil(length / spacing)))
         for i in range(1, n + 1):
             out.append(a + seg * (i / n))
-    return np.array(out)
+        index.append(len(out) - 1)
+    return np.array(out), np.array(index)
 
 
 def smooth_heights(heights: np.ndarray, window: int) -> np.ndarray:
@@ -145,9 +164,15 @@ def bridge_heights(heights: np.ndarray) -> np.ndarray:
     return np.linspace(h[0], h[-1], len(h))
 
 
-def ribbon_mesh(centerline_xyz: np.ndarray, width: float) -> tuple[np.ndarray, np.ndarray]:
-    """Extrude a flat ribbon along a 3-D centerline (N, 3) in Godot axes (Y up).
+def ribbon_mesh(
+    centerline_xyz: np.ndarray,
+    width: float,
+    left_y: np.ndarray | None = None,
+    right_y: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Extrude a ribbon along a 3-D centerline (N, 3) in Godot axes (Y up).
 
+    Flat across its width unless left_y/right_y give the edge heights (cross-slope on terrain).
     Returns (vertices (2N, 3), faces (2(N-1), 3)) with counter-clockwise winding seen from +Y.
     """
     c = np.asarray(centerline_xyz, dtype=np.float64)
@@ -170,6 +195,10 @@ def ribbon_mesh(centerline_xyz: np.ndarray, width: float) -> tuple[np.ndarray, n
     verts = np.empty((2 * n, 3))
     verts[0::2] = c + left * half
     verts[1::2] = c - left * half
+    if left_y is not None:
+        verts[0::2, 1] = left_y
+    if right_y is not None:
+        verts[1::2, 1] = right_y
     faces = []
     for i in range(n - 1):
         l0, r0, l1, r1 = 2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 3
@@ -191,6 +220,14 @@ def offset_polyline(centerline_xyz: np.ndarray, offset: float) -> np.ndarray:
     t /= norms[:, None]
     left = np.column_stack([t[:, 2], np.zeros(len(c)), -t[:, 0]])
     return c + left * offset
+
+
+def height_across(
+    left_y: np.ndarray, right_y: np.ndarray, half: float, offset: float
+) -> np.ndarray:
+    """Height on a ribbon at a lateral offset (left positive), linear between its edges."""
+    t = (offset + half) / (2.0 * half) if half > 0 else 0.5
+    return right_y + (left_y - right_y) * t
 
 
 def marking_offsets(way: Way, width: float, roads_cfg: dict) -> list[tuple[float, str]]:
@@ -240,15 +277,23 @@ def runs(mask: np.ndarray, min_len: int = 2) -> list[np.ndarray]:
     return out
 
 
-def disc_mesh(
-    center_xyz: np.ndarray, radius: float, segments: int = 16
-) -> tuple[np.ndarray, np.ndarray]:
-    """A filled horizontal disc for junction nodes, Y up."""
+def disc_ring(center_xyz: np.ndarray, radius: float, segments: int = 16) -> np.ndarray:
+    """Ring vertices (segments, 3) of a junction disc at the center's height."""
     cx, cy, cz = (float(v) for v in center_xyz)
     ang = np.linspace(0, 2 * np.pi, segments, endpoint=False)
-    ring = np.column_stack(
+    return np.column_stack(
         [cx + radius * np.cos(ang), np.full(segments, cy), cz + radius * np.sin(ang)]
     )
+
+
+def disc_mesh(
+    center_xyz: np.ndarray, radius: float, segments: int = 16, ring_y: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray]:
+    """A filled disc for junction nodes, Y up; flat unless ring_y lifts its rim to the ground."""
+    cx, cy, cz = (float(v) for v in center_xyz)
+    ring = disc_ring(center_xyz, radius, segments)
+    if ring_y is not None:
+        ring[:, 1] = ring_y
     verts = np.vstack([[cx, cy, cz], ring])
     faces = np.array([[0, 1 + (i + 1) % segments, 1 + i] for i in range(segments)], dtype=np.int64)
     return verts, faces

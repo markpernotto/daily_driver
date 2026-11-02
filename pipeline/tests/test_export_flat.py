@@ -36,7 +36,7 @@ def test_flat_build(tmp_path):
     osm = parse_overpass(NET, cfg.drivable_classes)
     lat, lon = cfg.origin_latlon
     frame = LocalFrame.from_origin(lat, lon, cfg.epsg, base_elevation=0.0)
-    layers, graph = build_roads(cfg, frame, osm, dem=None)
+    layers, graph = build_roads(cfg, frame, osm, hf=None)
     verts, faces = layers["roads"]
     assert len(faces) > 0 and np.isfinite(verts).all()
     # Two-way Wall St gets a center line; one-way Oregon Ave gets edge lines only.
