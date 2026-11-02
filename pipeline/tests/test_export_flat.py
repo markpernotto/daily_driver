@@ -55,7 +55,7 @@ def test_flat_build(tmp_path):
     glb = (tmp_path / f"{meta['tiles'][0]['name']}.glb").read_bytes()
     header = json.loads(glb[20 : 20 + int.from_bytes(glb[12:16], "little")])
     names = {n["name"] for n in header["nodes"]}
-    assert {"roads", "terrain", "markings_center"} <= names
+    assert {"roads", "terrain", "markings_center", "curbs"} <= names
     assert {m["name"] for m in header["materials"]} >= {"roads", "terrain"}
     assert "OpenStreetMap" in meta["attribution"]
     assert meta["spawns"] and "yaw_deg" in meta["spawns"][0]

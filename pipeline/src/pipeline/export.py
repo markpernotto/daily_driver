@@ -29,6 +29,7 @@ from pipeline.roads import (
     runs,
     smooth_heights,
 )
+from pipeline.scenery import Scenery, building_meshes, curb_mesh, tree_meshes, tree_points
 from pipeline.terrain import Heightfield
 from pipeline.tiling import TileKey, split_faces_by_tile, tile_bounds
 
@@ -58,6 +59,8 @@ def build_roads(
     road_meshes: list[tuple[np.ndarray, np.ndarray]] = []
     center_meshes: list[tuple[np.ndarray, np.ndarray]] = []
     lane_meshes: list[tuple[np.ndarray, np.ndarray]] = []
+    curb_meshes: list[tuple[np.ndarray, np.ndarray]] = []
+    cc = cfg.raw.get("curbs", {"enabled": False})
     edges = []
     # Pass 1: which nodes are junctions (shared by ≥ 2 ways) and how wide the widest way is.
     node_degree: dict[int, int] = defaultdict(int)
@@ -143,9 +146,20 @@ def build_roads(
             right_y = np.maximum(xyz[:, 1], tr)
         road_meshes.append(ribbon_mesh(xyz, width, left_y, right_y))
         offsets = marking_offsets(w, width, rc)
-        if offsets:
+        want_curbs = cc.get("enabled", False) and w.highway not in cc.get("skip_classes", [])
+        if offsets or want_curbs:
             keep = keep_outside(xyz, junctions)
             for idx in runs(keep):
+                if want_curbs:
+                    for side in (1.0, -1.0):
+                        edge_y = left_y[idx] if side > 0 else right_y[idx]
+                        inner = offset_polyline(xyz[idx], side * half)
+                        outer = offset_polyline(xyz[idx], side * (half + float(cc["width_m"])))
+                        inner[:, 1] = edge_y
+                        outer[:, 1] = edge_y
+                        curb_meshes.append(curb_mesh(inner, outer, float(cc["height_m"])))
+                if not offsets:
+                    continue
                 for off, kind in offsets:
                     line = offset_polyline(xyz[idx], off)
                     line[:, 1] = height_across(left_y[idx], right_y[idx], half, off) + mark_lift
@@ -189,13 +203,40 @@ def build_roads(
         "roads": _concat(road_meshes),
         "markings_center": _concat(center_meshes),
         "markings_lane": _concat(lane_meshes),
+        "curbs": _concat(curb_meshes),
     }
     return layers, graph
 
 
-def _colored(verts: np.ndarray, faces: np.ndarray, rgb: list[float], name: str) -> trimesh.Trimesh:
+def build_scenery(
+    cfg: Config, frame: LocalFrame, scenery: Scenery, hf: Heightfield | None, graph: dict
+) -> Layers:
+    """Buildings, trunks and canopy layers from fetched OSM scenery."""
+    layers: Layers = {}
+    bc = cfg.raw.get("buildings", {})
+    if bc.get("enabled", False):
+        layers["buildings"] = _concat(building_meshes(scenery, frame, hf, bc))
+    tc = cfg.raw.get("trees", {})
+    if tc.get("enabled", False):
+        roads_xz = [
+            np.array(e["points"])[:, [0, 2]] for e in graph["edges"] if len(e["points"]) >= 2
+        ]
+        pts = tree_points(scenery, frame, roads_xz, tc)
+        trunks, canopy = tree_meshes(pts, frame, hf, tc)
+        layers["trunks"] = trunks
+        layers["canopy"] = canopy
+    return layers
+
+
+def _colored(
+    verts: np.ndarray, faces: np.ndarray, rgb: list[float], name: str, two_sided: bool = False
+) -> trimesh.Trimesh:
     mat = trimesh.visual.material.PBRMaterial(
-        name=name, baseColorFactor=[*rgb, 1.0], metallicFactor=0.0, roughnessFactor=0.95
+        name=name,
+        baseColorFactor=[*rgb, 1.0],
+        metallicFactor=0.0,
+        roughnessFactor=0.95,
+        doubleSided=two_sided,
     )
     mesh = trimesh.Trimesh(verts, faces, process=False)
     mesh.visual = trimesh.visual.TextureVisuals(material=mat)
@@ -227,7 +268,12 @@ def write_tiles(
         "roads": colors["asphalt"],
         "markings_center": colors["center_line"],
         "markings_lane": colors["lane_line"],
+        "curbs": colors["curb"],
+        "buildings": colors["building"],
+        "trunks": colors["trunk"],
+        "canopy": colors["canopy"],
     }
+    two_sided = {"curbs", "buildings", "trunks", "canopy"}
     tiled = {name: split_faces_by_tile(*mesh, size) for name, mesh in layers.items()}
     keys: set[TileKey] = set()
     for t in tiled.values():
@@ -243,10 +289,12 @@ def write_tiles(
     tiles_meta = []
     for key in sorted(keys, key=lambda k: (k.x, k.z)):
         scene = trimesh.Scene()
-        for name in ("roads", "markings_center", "markings_lane"):
-            if key in tiled[name]:
+        for name in layer_color:
+            if name in tiled and key in tiled[name]:
                 v, f = tiled[name][key]
-                scene.add_geometry(_colored(v, f, layer_color[name], name), node_name=name)
+                scene.add_geometry(
+                    _colored(v, f, layer_color[name], name, name in two_sided), node_name=name
+                )
         min_x, min_z, _, _ = tile_bounds(key, size)
         if hf is None:
             tv, tf = _ground_quad(frame, key, size)

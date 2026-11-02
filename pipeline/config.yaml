@@ -93,11 +93,51 @@ roads:
     ground: [0.40, 0.44, 0.30]
     center_line: [0.95, 0.78, 0.15]
     lane_line: [0.92, 0.92, 0.90]
+    curb: [0.72, 0.72, 0.70]
+    building: [0.76, 0.70, 0.60]
+    trunk: [0.35, 0.25, 0.15]
+    canopy: [0.16, 0.40, 0.20]
 
 buildings:
-  enabled: false
-  level_height_m: 3.0
+  enabled: true
+  level_height_m: 3.2
   default_height_m: 6.0
+  min_area_m2: 8.0
+  sink_m: 0.3            # walls start this far below the lowest ground corner
+  height_by_type:
+    house: 5.5
+    detached: 5.5
+    semidetached_house: 5.5
+    residential: 6.0
+    apartments: 10.0
+    commercial: 6.5
+    retail: 6.0
+    office: 9.0
+    industrial: 8.0
+    warehouse: 8.0
+    school: 7.0
+    church: 9.0
+    garage: 3.0
+    garages: 3.0
+    shed: 2.8
+    hut: 2.8
+    roof: 3.5
+
+trees:
+  enabled: true
+  fill_spacing_m: 16.0   # jittered grid inside wood/forest areas
+  max_per_area: 4000
+  road_clearance_m: 9.0  # no trees this close to a road centerline
+  trunk_height_m: 2.5
+  trunk_width_m: 0.4
+  canopy_radius_m: [2.0, 3.5]
+  canopy_height_m: [6.0, 10.0]
+
+curbs:
+  enabled: true
+  skip_classes: [service]
+  width_m: 0.3
+  height_m: 0.15
 
 # Traffic-control node tags kept for rules enforcement.
 controls:

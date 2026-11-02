@@ -52,6 +52,17 @@ def cmd_build(cfg: Config, flat: bool) -> int:
             f"{hf.h.min():.0f}..{hf.h.max():.0f} m, base {frame.base_elevation:.1f} m"
         )
     layers, graph = export.build_roads(cfg, frame, osm, hf)
+    if cfg.raw.get("buildings", {}).get("enabled") or cfg.raw.get("trees", {}).get("enabled"):
+        from pipeline import scenery as scen
+
+        sc = scen.parse_scenery(scen.fetch_scenery(cfg))
+        print(
+            f"scenery: {len(sc.buildings)} buildings, {len(sc.trees)} trees, {len(sc.woods)} woods"
+        )
+        extra = export.build_scenery(cfg, frame, sc, hf, graph)
+        for name, mesh in extra.items():
+            print(f"  {name}: {len(mesh[1])} triangles")
+        layers.update(extra)
     out = export.write_tiles(cfg, frame, layers, graph, hf, cfg.path("out_dir"))
     print(f"wrote {out}")
     return 0
