@@ -26,4 +26,9 @@ func _process(_delta: float) -> void:
 		_car.spec.display_name, _car.speed_mph(), _car.gear_label(), d.rpm, "  STALLED" if d.stalled else "",
 		i.steering, i.throttle, i.brake, i.clutch,
 		"keyboard" if i.using_keyboard else ("wheel" if i.wheel_connected else "no input")]
-	_notice.text = "" if (i.wheel_connected or i.using_keyboard) else "WHEEL DISCONNECTED"
+	if not (i.wheel_connected or i.using_keyboard):
+		_notice.text = "WHEEL DISCONNECTED"
+	elif d.gear == 0 and i.throttle > 0.2:
+		_notice.text = "IN NEUTRAL: SHIFT INTO GEAR"
+	else:
+		_notice.text = ""
