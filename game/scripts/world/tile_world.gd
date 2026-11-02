@@ -214,8 +214,9 @@ func _load_tile(key: String) -> void:
 	node.name = "tile_" + key
 	add_child(node)
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
-		# Painted lines are a centimeter above the road and only need to be seen.
-		if mi.name.begins_with("markings"):
+		# Painted lines sit a centimeter above the road and tree canopies float above the
+		# trunks: neither needs collision.
+		if mi.name.begins_with("markings") or mi.name.begins_with("canopy"):
 			continue
 		(mi as MeshInstance3D).create_trimesh_collision()
 	_loaded[key] = node
