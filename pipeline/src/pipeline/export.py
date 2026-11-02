@@ -140,6 +140,8 @@ def build_roads(
             np.concatenate(carve_r),
             float(tc["carve_below_m"]),
             np.concatenate(carve_inner),
+            slope=float(tc.get("embankment_slope", 2.0)),
+            max_band_m=float(tc.get("embankment_max_m", 40.0)),
         )
     # Pass 3: ribbons and paint.
     for w, xyz, width, lift, junctions in pending:
@@ -154,19 +156,31 @@ def build_roads(
             left_y = np.maximum(xyz[:, 1], tl)
             right_y = np.maximum(xyz[:, 1], tr)
         road_meshes.append(ribbon_mesh(xyz, width, left_y, right_y))
+        if w.is_bridge and hf is not None:
+            # Deck: an underside and two side faces so the span reads as a bridge.
+            deck = float(tc.get("bridge_deck_m", 1.0))
+            under = xyz + np.array([0.0, -deck, 0.0])
+            uv, uf = ribbon_mesh(under, width)
+            road_meshes.append((uv, uf[:, ::-1]))
+            for side in (1.0, -1.0):
+                edge = offset_polyline(xyz, side * half)
+                edge[:, 1] = left_y if side > 0 else right_y
+                road_meshes.append(curb_mesh(edge, edge, -deck))
         offsets = marking_offsets(w, width, rc)
         want_curbs = cc.get("enabled", False) and w.highway not in cc.get("skip_classes", [])
         if offsets or want_curbs:
             keep = keep_outside(xyz, junctions)
             for idx in runs(keep):
                 if want_curbs:
+                    # Bridges get railings instead of curbs.
+                    curb_h = float(cc["bridge_rail_m"] if w.is_bridge else cc["height_m"])
                     for side in (1.0, -1.0):
                         edge_y = left_y[idx] if side > 0 else right_y[idx]
                         inner = offset_polyline(xyz[idx], side * half)
                         outer = offset_polyline(xyz[idx], side * (half + float(cc["width_m"])))
                         inner[:, 1] = edge_y
                         outer[:, 1] = edge_y
-                        curb_meshes.append(curb_mesh(inner, outer, float(cc["height_m"])))
+                        curb_meshes.append(curb_mesh(inner, outer, curb_h))
                 if not offsets:
                     continue
                 for off, kind in offsets:

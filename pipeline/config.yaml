@@ -13,6 +13,11 @@ terrain:
   carve_margin_m: 4.0
   carve_below_m: 0.05
   carve_sample_m: 1.0    # road centerline resampled this finely before grading
+  # Shoulders blend back to natural ground over embankment_slope x the height difference
+  # (2 = a 1:2 slope), at most embankment_max_m, so raised and sunken roads get banks.
+  embankment_slope: 2.0
+  embankment_max_m: 40.0
+  bridge_deck_m: 1.0     # deck thickness drawn under bridge ways
 
 roads:
   densify_m: 5.0         # centerline sample spacing
@@ -156,6 +161,7 @@ curbs:
   skip_classes: [service]
   width_m: 0.3
   height_m: 0.15
+  bridge_rail_m: 1.1     # railing height along bridge edges instead of a curb
 
 # Traffic-control node tags kept for rules enforcement.
 controls:

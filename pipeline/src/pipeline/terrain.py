@@ -120,11 +120,17 @@ class Heightfield:
         radius: np.ndarray,
         below: float,
         inner_radius: np.ndarray | None = None,
+        slope: float = 2.0,
+        max_band_m: float = 40.0,
     ) -> None:
-        """Grade the grid to the roads. Two passes: a vertex under a road ribbon (within
-        inner_radius of a sample) takes the LOWEST such road's height minus `below`, so no
-        ground pokes through where a steep side street meets a main road; a vertex only in
-        the margin band (inner_radius..radius) takes its nearest sample's height."""
+        """Grade the grid to the roads with sloped shoulders.
+
+        A vertex under a road ribbon (within inner_radius of a sample) takes the LOWEST
+        such road's height minus `below`, so no ground pokes through where a steep side
+        street meets a main road. Outside the ribbon the ground blends from the road
+        height back to the natural terrain over a band of `radius - inner_radius` or
+        `slope` x the height difference, whichever is longer (capped at max_band_m), so
+        raised roads get embankments and sunken ones get cuttings instead of cliffs."""
         xz = np.asarray(xz, dtype=np.float64)
         heights = np.asarray(heights, dtype=np.float64)
         radius = np.broadcast_to(np.asarray(radius, dtype=np.float64), (len(xz),))
@@ -133,12 +139,16 @@ class Heightfield:
         inner_radius = np.broadcast_to(np.asarray(inner_radius, dtype=np.float64), (len(xz),))
         if len(xz) == 0:
             return
+        natural = self.h.copy()
         covered = np.full(self.h.shape, np.inf)
-        best = np.full(self.h.shape, np.inf)
+        best = np.full(self.h.shape, np.inf)  # nearest sample distance
         nearest_h = np.zeros(self.h.shape)
-        reach = int(np.ceil(radius.max() / self.spacing))
+        nearest_inner = np.zeros(self.h.shape)
+        nearest_margin = np.zeros(self.h.shape)
+        reach = int(np.ceil(max_band_m / self.spacing)) + 1
         cc = np.round((xz[:, 0] - self.min_x) / self.spacing).astype(int)
         rc = np.round((xz[:, 1] - self.min_z) / self.spacing).astype(int)
+        margin = radius - inner_radius
         for dr in range(-reach, reach + 1):
             for dc in range(-reach, reach + 1):
                 r = rc + dr
@@ -147,7 +157,7 @@ class Heightfield:
                 vx = self.min_x + c * self.spacing
                 vz = self.min_z + r * self.spacing
                 d = np.hypot(vx - xz[:, 0], vz - xz[:, 1])
-                ok &= d <= radius
+                ok &= d <= inner_radius + max_band_m
                 if not ok.any():
                     continue
                 ri, ci, di, hi = r[ok], c[ok], d[ok], heights[ok]
@@ -157,10 +167,19 @@ class Heightfield:
                 np.minimum.at(best, (ri, ci), di)
                 win = di <= best[ri, ci]
                 nearest_h[ri[win], ci[win]] = hi[win]
+                nearest_inner[ri[win], ci[win]] = inner_radius[ok][win]
+                nearest_margin[ri[win], ci[win]] = margin[ok][win]
         is_covered = np.isfinite(covered)
-        in_margin = np.isfinite(best) & ~is_covered
         self.h[is_covered] = covered[is_covered] - below
-        self.h[in_margin] = nearest_h[in_margin] - below
+        band_zone = np.isfinite(best) & ~is_covered
+        if band_zone.any():
+            road_h = nearest_h[band_zone] - below
+            nat = natural[band_zone]
+            dist_out = best[band_zone] - nearest_inner[band_zone]
+            band = np.maximum(nearest_margin[band_zone], slope * np.abs(nat - road_h))
+            band = np.clip(band, 1.0, max_band_m)
+            t = np.clip(dist_out / band, 0.0, 1.0)
+            self.h[band_zone] = road_h + t * (nat - road_h)
 
     def covers_tile(self, min_x: float, min_z: float, size: float) -> bool:
         n = int(round(size / self.spacing)) + 1
