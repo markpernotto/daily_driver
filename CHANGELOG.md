@@ -88,3 +88,25 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   `tiles.json` carries `flat`. Rebuilt Bend (1000 tiles) and Shreveport.
 - City drive: 30 m fall below the nearest road snaps the car back to it; heading-up minimap
   in the bottom-left corner (second orthographic camera, marker on render layer 2).
+
+## Phase 3: Elevation (2026-11-02)
+
+- USGS 3DEP 1/3 arc-second DEM (about 10 m, two 1-degree cells for Bend) fetched through
+  The National Map, newest edition per cell, cropped to the city bbox. 1 m DEM stays an
+  option in `config.yaml` for a finer `terrain.spacing_m`.
+- One heightfield (10 m grid, tile aligned) feeds both the terrain mesh and the road
+  profiles, using the mesh's own triangle interpolation, so roads never dip under the
+  ground between grid points. The ground is graded to road level under every non-bridge
+  road (half-width + 4 m, 5 cm below, 1 m samples); ribbon edges and junction rims rise
+  with the cross-slope. Bridges keep straight-line heights and no grading.
+- Bend: 1125 tiles, roads from 131 m below to 183 m above downtown (971..1292 m). Headless
+  city test gained `--street`, wheel-contact and road-height checks; passes downtown, on
+  Northwest Summit Drive (Awbrey Butte) and Northeast Pilot Butte Drive for the sedan and
+  the semi.
+- Drivetrain: the automatic's torque converter now lets the engine rev to a stall speed
+  against stationary wheels instead of being dragged to idle (launching on a 3 degree
+  grade took 2.5 s before), cuts all torque during a shift (engine braking through a
+  truck's 51:1 first gear was shoving it backward), and the shifter only means reverse or
+  drive in automatic mode. Trucks launch in `auto_start_gear` (semi 3rd, dump 2nd) so
+  they are not shifting every second.
+- Build time for Bend with terrain: about 8 s after the DEM is cached.

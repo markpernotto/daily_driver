@@ -27,6 +27,11 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   quad in `--flat` builds) with glb materials; `tiles.json` says `flat`. TileWorld skips
   collision on `markings*`. OSM buildings/trees are not fetched yet (`buildings.enabled`
   is a stub in `config.yaml`).
+  Terrain: `terrain.py` Heightfield is the single source of heights (DEM resampled to the
+  tile-aligned 10 m grid, triangle interpolation identical to the mesh); roads sample it,
+  then `carve` grades the grid under them. Keep roads and terrain on that one grid or
+  they drift apart on slopes. DEM cells cache in `data/raw/dem/`, the cropped mosaic in
+  `data/build/<city>/dem_mosaic.tif` (delete it to re-crop after a bbox change).
   `uv run pipeline --city <id> build [--flat]`.
 - `relay/` Python 3.12 (uv) + PySDL2. Reads wheel/pedals/shifter HID on the Mac, streams raw
   state over UDP at ≥250 Hz to the Quest. Dumb by design: no calibration here.
@@ -55,6 +60,10 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   empty list on macOS 27 and shadows IOKit, so `joysticks.init()` sets SDL_JOYSTICK_MFI=0.
   IOHIDManagerOpen with no matching filter fails with kIOReturnNotPermitted (keyboards need
   Input Monitoring); joystick-only matching, which SDL uses, opens fine.
+- Drivetrain AUTOMATIC: shifter means only R or D (neutral = drive); launch gear is
+  `CarSpec.auto_start_gear`; zero torque while `_shift_timer` runs (engine braking through
+  a 51:1 first gear otherwise shoves a truck backward); engine rpm capped at wheel rpm +
+  `converter_stall_rpm`. H_PATTERN modes keep the clutch model and are Phase 5.
 - VehicleBody3D applies positive engine_force along the body's +Z. Our car's nose is -Z, so
   CarController negates engine force and wheel rpm. Don't "fix" the sign back.
 - VehicleWheel3D caches its attachment point on ENTER_TREE: after moving a wheel, re-enter it
