@@ -44,9 +44,17 @@ func step(delta: float, throttle: float, clutch_pedal: float, requested_gear: in
 	if ratio == 0.0:
 		rpm = free_rpm
 		return 0.0
-	rpm = lerpf(free_rpm, absf(locked_rpm), engaged)
-	if mode == Mode.AUTOMATIC:
-		rpm = maxf(rpm, spec.idle_rpm)
+	if mode == Mode.H_PATTERN:
+		rpm = lerpf(free_rpm, absf(locked_rpm), engaged)
+	else:
+		# Torque converter: the engine spins up freely and is pulled toward wheel speed at a
+		# rate, so it revs to its stall speed on a hill instead of being dragged to idle.
+		var k := clampf(spec.converter_coupling_per_s * engaged * delta, 0.0, 1.0)
+		rpm = maxf(lerpf(free_rpm, absf(locked_rpm), k), spec.idle_rpm)
+		# The converter absorbs torque at stall: the engine cannot run away past its stall
+		# speed over the wheel speed, which is what keeps a 16 t truck from bouncing off the
+		# rev limiter at launch.
+		rpm = minf(rpm, absf(locked_rpm) + spec.converter_stall_rpm)
 	# Stall only matters with a real clutch.
 	if mode == Mode.H_PATTERN and running and engaged > 0.99 and absf(locked_rpm) < spec.stall_rpm and throttle < 0.5:
 		running = false
@@ -58,7 +66,12 @@ func step(delta: float, throttle: float, clutch_pedal: float, requested_gear: in
 	var crank_torque := spec.torque_at(rpm) * throttle - brake_torque
 	if rpm >= spec.redline_rpm:
 		crank_torque = minf(crank_torque, 0.0)
-	return crank_torque * ratio * spec.drivetrain_efficiency * engaged
+	# A converter multiplies torque at stall rather than slipping it away; only a real clutch
+	# scales output by its engagement. Nothing goes through while a shift is in progress.
+	if _shift_timer > 0.0:
+		return 0.0
+	var output_scale := engaged if mode == Mode.H_PATTERN else 1.0
+	return crank_torque * ratio * spec.drivetrain_efficiency * output_scale
 
 
 func restart() -> void:
@@ -87,17 +100,16 @@ func _select_gear(delta: float, requested: int, wheel_rpm: float) -> void:
 			gear = requested
 			_shift_timer = spec.shift_time_s * 0.5
 		return
-	# Automatic: shifter position chooses R / N / D, then we pick the forward gear.
+	# Automatic: the shifter only means reverse or drive (neutral counts as drive, so an
+	# H-pattern lever at rest never strands the car); we pick the forward gear.
+	var first := clampi(spec.auto_start_gear, 1, spec.gear_ratios.size())
 	if requested < 0:
 		if gear >= 0:
 			_shift_timer = spec.shift_time_s
 		gear = -1
 		return
-	if requested == 0:
-		gear = 0
-		return
 	if gear <= 0:
-		gear = 1
+		gear = first
 		_shift_timer = spec.shift_time_s
 		return
 	if _shift_timer > 0.0:
@@ -107,6 +119,6 @@ func _select_gear(delta: float, requested: int, wheel_rpm: float) -> void:
 	if engine_from_wheels > spec.shift_up_rpm and gear < spec.gear_ratios.size():
 		gear += 1
 		_shift_timer = spec.shift_time_s
-	elif engine_from_wheels < spec.shift_down_rpm and gear > 1:
+	elif engine_from_wheels < spec.shift_down_rpm and gear > first:
 		gear -= 1
 		_shift_timer = spec.shift_time_s

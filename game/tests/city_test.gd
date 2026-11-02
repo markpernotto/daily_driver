@@ -1,8 +1,8 @@
 extends SceneTree
 ## Headless: spawn on the default street of a generated city, drive, stay on the road surface,
 ## and snap back to the nearest road on reset.
-##   godot --headless --path game -s tests/city_test.gd -- --city bend --vehicle sedan
-## (after `uv run pipeline --city <id> build`). Defaults: bend, sedan.
+##   godot --headless --path game -s tests/city_test.gd -- --city bend --vehicle sedan [--street "Summit Drive"]
+## (after `uv run pipeline --city <id> build`). Defaults: bend, sedan, the city's default street.
 
 var _fails := 0
 
@@ -34,6 +34,12 @@ func _initialize() -> void:
 	print("spawn %d: %s" % [idx, tw.spawns()[idx] if not tw.spawns().is_empty() else "none"])
 	_check((tw.spawns()[idx]["name"] as String).containsn(want), "spawn on the default street")
 	_check(car.get_node("CockpitEye/CockpitCamera").current, "first-person camera is the default")
+	var street := _arg("--street", "")
+	if street != "":
+		idx = tw.find_spawn(street)
+		print("spawn %d: %s" % [idx, tw.spawns()[idx]])
+		_check((tw.spawns()[idx]["name"] as String).containsn(street), "spawn on --street")
+		car.reset_to(tw.spawn_transform(idx))
 	for i in 90:
 		await physics_frame  # tiles stream in, car unfreezes after 0.5 s
 	var start := car.global_position
@@ -47,7 +53,15 @@ func _initialize() -> void:
 	var moved := start.distance_to(car.global_position)
 	print("after 3 s: moved %.1f m, %.1f mph, y %.2f (start y %.2f)" % [moved, car.speed_mph(), car.global_position.y, start.y])
 	_check(moved > 5.0, "car drove on the tiles")
-	_check(absf(car.global_position.y - start.y) < 3.0, "car stayed on the flat road surface, did not fall through")
+	var road := tw.nearest_edge(car.global_position)
+	var road_y: float = (road["point"] as Vector3).y if not road.is_empty() else start.y
+	print("road under car y %.2f, car y %.2f" % [road_y, car.global_position.y])
+	_check(absf(car.global_position.y - road_y) < 2.0, "car stayed on the road surface, did not fall through")
+	var contact := 0
+	for w in [car.get_node("WheelFL"), car.get_node("WheelFR"), car.get_node("WheelRL"), car.get_node("WheelRR")]:
+		if (w as VehicleWheel3D).is_in_contact():
+			contact += 1
+	_check(contact == 4, "all four wheels on the ground (%d)" % contact)
 	# Reset to nearest road from an offset position.
 	car.input.throttle = 0.0
 	car.input.brake = 1.0

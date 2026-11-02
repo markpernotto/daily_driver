@@ -24,6 +24,7 @@ eye_lateral_m = -0.45
 max_steer_deg = 38.0
 steering_ratio = 18.0
 torque_curve = PackedVector2Array(0, 120, 800, 260, 1400, 390, 1800, 415, 2600, 400, 3400, 320, 4200, 200, 4600, 0)
+converter_stall_rpm = 1800.0
 idle_rpm = 700.0
 redline_rpm = 4300.0
 engine_inertia = 0.5

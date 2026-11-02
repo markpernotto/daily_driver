@@ -58,11 +58,19 @@ extends Resource
 @export var wheel_radius_m: float = 0.32
 @export var clutch_engage_threshold: float = 0.3  # pedal fraction below which clutch is locked
 @export var clutch_slip_band: float = 0.4         # pedal fraction over which it slips
+## Torque converter: how fast engine rpm is pulled toward wheel speed, per second at full
+## coupling. Lower revs higher at stall (looser converter).
+@export var converter_coupling_per_s: float = 6.0
+## Torque converter stall speed: engine rpm above wheel-matched rpm at full throttle, stalled.
+@export var converter_stall_rpm: float = 2200.0
 
 @export_group("Automatic")
 @export var shift_up_rpm: float = 5200.0
 @export var shift_down_rpm: float = 1800.0
 @export var shift_time_s: float = 0.35
+## Automatic mode launches in this gear and never drops below it (trucks skip their crawler
+## gears, which exist for the manual modes).
+@export var auto_start_gear: int = 1
 
 @export_group("Brakes")
 @export var brake_force: float = 60.0        # VehicleBody3D brake units at full pedal

@@ -67,7 +67,7 @@ func _drive_one(path: String) -> void:
 		turned += wrapf(yaw - yaw_prev, -PI, PI)
 		yaw_prev = yaw
 	var up := car.global_transform.basis.y.y
-	print("%s: after firm turn up=%.2f, turned %.2f rad, %.1f mph" % [tag, up, turned, car.speed_mph()])
+	print("%s: after firm turn up=%.2f, turned %.2f rad, %+.1f m/s" % [tag, up, turned, car.speed_mps])
 	_check(up > 0.95, "%s: stays upright in a firm turn" % tag)
 	_check(turned > 0.1, "%s: turns left" % tag)
 	# Brake to a stop within 6 s.
