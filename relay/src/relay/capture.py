@@ -1,13 +1,15 @@
-"""Guided terminal calibration: `uv run relay --capture`.
+"""Guided terminal calibration: `uv run relay --capture [--fake]`.
 
-Walks the user through each control, detects which raw axis or button moved, and writes an
-input profile (docs/input-profile.md) plus a human-readable summary. Dev tool; the game's
-calibration screen does the same job in VR.
+One control at a time, no timers. Each step watches the devices until you press Enter to
+accept what it detected, `r` to retry, `s` to skip, `b` to go back, or `q` to save and quit.
+Progress is saved after every accepted step and picked up again on the next run. Writes an
+input profile (docs/input-profile.md); the game's calibration screen does the same job in VR.
 """
 
 from __future__ import annotations
 
 import json
+import queue
 import sys
 import threading
 import time
@@ -36,10 +38,11 @@ BUTTON_STEPS = [
     ("recenter_view", "Press the wheel button you want for RECENTER VR VIEW."),
     ("reset_car", "Press the wheel button you want for RESET CAR."),
     ("camera_toggle", "Press the wheel button you want for CAMERA TOGGLE."),
-    ("horn", "Press the wheel button you want for HORN (or Enter to skip)."),
+    ("horn", "Press the wheel button you want for HORN."),
 ]
+STEPS = [(n, p, "axis") for n, p in AXIS_STEPS] + [(n, p, "button") for n, p in BUTTON_STEPS]
 MIN_AXIS_TRAVEL = 0.3
-STEP_SECONDS = 6.0
+KEYS = "Enter = accept   r = retry   s = skip   b = back   q = save and quit"
 
 
 def _dev_key(j) -> str:
@@ -51,88 +54,145 @@ def _read_all(sticks) -> list[DeviceState]:
     return [joysticks.read_state(j) for j in sticks]
 
 
-def _wait_enter(flag: threading.Event) -> None:
-    try:
-        sys.stdin.readline()
-    finally:
-        flag.set()
+class _Keys:
+    """Lines typed on stdin, delivered without blocking the sampling loop."""
+
+    def __init__(self) -> None:
+        self.q: queue.Queue[str | None] = queue.Queue()
+        threading.Thread(target=self._reader, daemon=True).start()
+
+    def _reader(self) -> None:
+        for line in sys.stdin:
+            self.q.put(line.strip().lower() or "enter")
+        self.q.put(None)  # stdin closed
+
+    def poll(self) -> str | None:
+        """A typed line ("enter" for a bare Enter), None when stdin closed, "" when nothing."""
+        try:
+            return self.q.get_nowait()
+        except queue.Empty:
+            return ""
 
 
-def _sample(sticks, seconds: float):
-    """Sample all devices at ~200 Hz for `seconds` or until Enter. Returns list of frames."""
-    done = threading.Event()
-    threading.Thread(target=_wait_enter, args=(done,), daemon=True).start()
+def _status(line: str) -> None:
+    sys.stdout.write("\r" + line[:110].ljust(110))
+    sys.stdout.flush()
+
+
+def _describe(b: dict | None) -> str:
+    if not b:
+        return "nothing detected yet"
+    if "min" in b:
+        rng = f"[{b['min']:+.2f}, {b['max']:+.2f}]"
+        return f"{b['device']} axis {b['index']}  rest {b['rest']:+.2f}  {rng}"
+    if "hat" in b:
+        return f"{b['device']} hat {b['hat']} = {b['value']}"
+    return f"{b['device']} button {b['index']}"
+
+
+class _AxisWatch:
+    def __init__(self, sticks, rest, name) -> None:
+        self.sticks, self.rest, self.name = sticks, rest, name
+        self.reset()
+
+    def reset(self) -> None:
+        self.lo = [list(r.axes) for r in self.rest]
+        self.hi = [list(r.axes) for r in self.rest]
+
+    def feed(self, now: list[DeviceState]) -> None:
+        for d, st in enumerate(now):
+            for a, v in enumerate(st.axes):
+                self.lo[d][a] = min(self.lo[d][a], v)
+                self.hi[d][a] = max(self.hi[d][a], v)
+
+    def best(self) -> dict | None:
+        found = None
+        for d, j in enumerate(self.sticks):
+            for a in range(j.info.n_axes):
+                travel = self.hi[d][a] - self.lo[d][a]
+                if travel >= MIN_AXIS_TRAVEL and (found is None or travel > found[0]):
+                    found = (travel, d, a)
+        if found is None:
+            return None
+        _, d, a = found
+        return {
+            "device": _dev_key(self.sticks[d]),
+            "index": a,
+            "rest": round(self.rest[d].axes[a], 4),
+            "min": round(self.lo[d][a], 4),
+            "max": round(self.hi[d][a], 4),
+            "deadzone": 0.01 if self.name == "steering" else 0.03,
+        }
+
+
+class _ButtonWatch:
+    def __init__(self, sticks, rest, name) -> None:
+        self.sticks, self.rest, self.name = sticks, rest, name
+        self.reset()
+
+    def reset(self) -> None:
+        self.last: dict | None = None
+
+    def feed(self, now: list[DeviceState]) -> None:
+        for d, j in enumerate(self.sticks):
+            for b in range(j.info.n_buttons):
+                if now[d].buttons[b] and not self.rest[d].buttons[b]:
+                    self.last = {"device": _dev_key(j), "index": b}
+            for h in range(j.info.n_hats):
+                if now[d].hats[h] != self.rest[d].hats[h]:
+                    self.last = {"device": _dev_key(j), "hat": h, "value": now[d].hats[h]}
+
+    def best(self) -> dict | None:
+        return self.last
+
+
+def _capture_rest(sticks) -> list[DeviceState]:
     frames = []
-    end = time.perf_counter() + seconds
-    while time.perf_counter() < end and not done.is_set():
+    for _ in range(100):
         frames.append(_read_all(sticks))
         time.sleep(0.005)
-    return frames
+    # Median-ish: the last frame is fine for buttons; average axes.
+    rest = frames[-1]
+    for d in range(len(sticks)):
+        n = len(frames)
+        rest[d].axes[:] = [sum(f[d].axes[a] for f in frames) / n for a in range(len(rest[d].axes))]
+    return rest
 
 
-def _axis_step(sticks, name: str, prompt: str, rest: list[DeviceState]) -> dict | None:
-    print(f"\n[{name}] {prompt}\n   You have {STEP_SECONDS:.0f} s (or press Enter when done)...")
-    frames = _sample(sticks, STEP_SECONDS)
-    best = None
-    for d, j in enumerate(sticks):
-        for a in range(j.info.n_axes):
-            vals = [f[d].axes[a] for f in frames]
-            lo, hi = min(vals), max(vals)
-            travel = hi - lo
-            if travel >= MIN_AXIS_TRAVEL and (best is None or travel > best[0]):
-                best = (travel, d, a, lo, hi)
-    if best is None:
-        print("   nothing moved far enough; skipped")
+def _save(profile: dict, out: Path) -> None:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(profile, indent=2))
+
+
+def _summary(profile: dict) -> None:
+    print("\nSUMMARY")
+    for name, _, kind in STEPS:
+        b = profile["axes" if kind == "axis" else "buttons"].get(name)
+        print(f"  {name:16s} {_describe(b) if b else '-'}")
+
+
+def _load_previous(out_dir: Path) -> tuple[dict, Path] | None:
+    files = sorted(out_dir.glob("*.json")) if out_dir.exists() else []
+    if not files:
         return None
-    travel, d, a, lo, hi = best
-    r = rest[d].axes[a]
-    print(f"   → {_dev_key(sticks[d])} axis {a}: rest {r:+.3f} min {lo:+.3f} max {hi:+.3f}")
-    return {
-        "device": _dev_key(sticks[d]),
-        "index": a,
-        "rest": round(r, 4),
-        "min": round(lo, 4),
-        "max": round(hi, 4),
-        "deadzone": 0.01 if name == "steering" else 0.03,
-    }
+    path = files[-1]
+    try:
+        return json.loads(path.read_text()), path
+    except (OSError, ValueError):
+        return None
 
 
-def _button_step(sticks, name: str, prompt: str, rest: list[DeviceState]) -> dict | None:
-    print(f"\n[{name}] {prompt}")
-    done = threading.Event()
-    threading.Thread(target=_wait_enter, args=(done,), daemon=True).start()
-    end = time.perf_counter() + 15.0
-    while time.perf_counter() < end and not done.is_set():
-        now = _read_all(sticks)
-        for d, j in enumerate(sticks):
-            for b in range(j.info.n_buttons):
-                if now[d].buttons[b] and not rest[d].buttons[b]:
-                    print(f"   → {_dev_key(j)} button {b}")
-                    return {"device": _dev_key(j), "index": b}
-            for h in range(j.info.n_hats):
-                if now[d].hats[h] != rest[d].hats[h]:
-                    print(f"   → {_dev_key(j)} hat {h} value {now[d].hats[h]}")
-                    return {"device": _dev_key(j), "hat": h, "value": now[d].hats[h]}
-        time.sleep(0.005)
-    print("   skipped")
-    return None
-
-
-def run(out_dir: Path, steering_range_deg: int = 900) -> int:
-    joysticks.init()
-    sticks = joysticks.open_all()
+def run(out_dir: Path, steering_range_deg: int = 900, fake: bool = False) -> int:
+    if fake:
+        sticks = joysticks.fake_set()
+    else:
+        joysticks.init()
+        sticks = joysticks.open_all()
     print(joysticks.describe(sticks))
     if not sticks:
         print("No joysticks found.", file=sys.stderr)
         return 2
-    print("\nHands off everything, shifter in neutral. Capturing rest values in 2 s...")
-    time.sleep(2.0)
-    rest = _read_all(sticks)
-    for d, j in enumerate(sticks):
-        print(
-            f"   rest {_dev_key(j)}: "
-            + " ".join(f"a{i}={v:+.2f}" for i, v in enumerate(rest[d].axes))
-        )
+    out = out_dir / f"{date.today().isoformat()}.json"
     profile = {
         "version": 1,
         "steering_range_deg": steering_range_deg,
@@ -147,29 +207,94 @@ def run(out_dir: Path, steering_range_deg: int = 900) -> int:
         },
         "axes": {},
         "buttons": {},
-        "rest_raw": {
-            _dev_key(j): [round(v, 4) for v in rest[d].axes] for d, j in enumerate(sticks)
-        },
+        "rest_raw": {},
     }
-    for name, prompt in AXIS_STEPS:
-        r = _axis_step(sticks, name, prompt, rest)
-        if r:
-            profile["axes"][name] = r
-    for name, prompt in BUTTON_STEPS:
-        input("   (release everything, then press Enter to arm the next step)")
-        rest = _read_all(sticks)
-        r = _button_step(sticks, name, prompt, rest)
-        if r:
-            profile["buttons"][name] = r
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out = out_dir / f"{date.today().isoformat()}.json"
-    out.write_text(json.dumps(profile, indent=2))
+    prev = _load_previous(out_dir)
+    if prev:
+        old, path = prev
+        done = len(old.get("axes", {})) + len(old.get("buttons", {}))
+        print(f"\nPrevious capture {path.name} has {done} of {len(STEPS)} controls.")
+        print("   Enter = continue it (you can redo any step)   n = start fresh")
+        ans = sys.stdin.readline().strip().lower()
+        if ans != "n":
+            profile["axes"] = dict(old.get("axes", {}))
+            profile["buttons"] = dict(old.get("buttons", {}))
+            out = path
+
+    print("\nHands off everything, shifter in neutral, then press Enter to record rest values.")
+    sys.stdin.readline()
+    rest = _capture_rest(sticks)
+    profile["rest_raw"] = {
+        _dev_key(j): [round(v, 4) for v in rest[d].axes] for d, j in enumerate(sticks)
+    }
+    for d, j in enumerate(sticks):
+        print(
+            f"   rest {_dev_key(j)}: "
+            + " ".join(f"a{i}={v:+.2f}" for i, v in enumerate(rest[d].axes))
+        )
+    print(f"\nSaving to {out} after every step.\n{KEYS}")
+    keys = _Keys()  # started only now so it cannot eat the prompts above
+
+    i = 0
+    try:
+        while i < len(STEPS):
+            name, prompt, kind = STEPS[i]
+            table = profile["axes" if kind == "axis" else "buttons"]
+            have = table.get(name)
+            print(f"\n[{i + 1}/{len(STEPS)}] {name}: {prompt}")
+            if have:
+                print(f"   already captured: {_describe(have)}   (Enter keeps it)")
+            rest = _capture_rest(sticks) if kind == "button" else rest
+            watch = (
+                _AxisWatch(sticks, rest, name)
+                if kind == "axis"
+                else _ButtonWatch(sticks, rest, name)
+            )
+            step = None
+            while step is None:
+                watch.feed(_read_all(sticks))
+                _status(f"   watching: {_describe(watch.best())}")
+                key = keys.poll()
+                if key == "":
+                    time.sleep(0.01)
+                    continue
+                print()
+                if key is None or key == "q":
+                    _save(profile, out)
+                    print(f"Saved {out}")
+                    _summary(profile)
+                    return 0
+                if key == "r":
+                    watch.reset()
+                    print("   retry: move it again")
+                elif key == "s":
+                    step = "skip"
+                elif key == "b":
+                    step = "back"
+                elif key == "enter":
+                    step = "accept"
+                else:
+                    print(f"   ? {KEYS}")
+            if step == "back":
+                i = max(0, i - 1)
+                continue
+            if step == "accept":
+                b = watch.best()
+                if b:
+                    table[name] = b
+                    print(f"   ✓ {name} = {_describe(b)}")
+                elif have:
+                    print(f"   ✓ {name} kept: {_describe(have)}")
+                else:
+                    print("   nothing detected; move the control, or s to skip")
+                    continue
+            else:
+                print("   skipped")
+            _save(profile, out)
+            i += 1
+    except KeyboardInterrupt:
+        print()
+    _save(profile, out)
     print(f"\nSaved {out}")
-    print("\nSUMMARY")
-    for k, v in profile["axes"].items():
-        rng = f"[{v['min']:+.2f}, {v['max']:+.2f}]"
-        print(f"  {k:16s} {v['device']} axis {v['index']}  rest {v['rest']:+.2f}  {rng}")
-    for k, v in profile["buttons"].items():
-        what = f"button {v['index']}" if "index" in v else f"hat {v['hat']}={v['value']}"
-        print(f"  {k:16s} {v['device']} {what}")
+    _summary(profile)
     return 0

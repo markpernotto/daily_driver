@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "steering_range_deg": 900,
+  "devices": {
+    "044f:b696": {
+      "name": "Thrustmaster Advance Racer",
+      "axes": 8,
+      "buttons": 26,
+      "hats": 1
+    },
+    "044f:b660": {
+      "name": "Thustmaster T500 RS Gear Shift",
+      "axes": 2,
+      "buttons": 10,
+      "hats": 0
+    }
+  },
+  "axes": {
+    "throttle": {
+      "device": "044f:b696",
+      "index": 0,
+      "rest": 0.0052,
+      "min": -0.4322,
+      "max": 0.3707,
+      "deadzone": 0.03
+    },
+    "brake": {
+      "device": "044f:b696",
+      "index": 0,
+      "rest": 0.0052,
+      "min": -0.0174,
+      "max": 0.6245,
+      "deadzone": 0.03
+    }
+  },
+  "buttons": {
+    "gear_1": {
+      "device": "044f:b660",
+      "index": 0
+    }
+  },
+  "rest_raw": {
+    "044f:b696": [
+      0.0052,
+      1.0,
+      0.0039,
+      0.0039,
+      0.0039,
+      1.0,
+      1.0,
+      0.0039
+    ],
+    "044f:b660": [
+      0.0,
+      0.0
+    ]
+  }
+}

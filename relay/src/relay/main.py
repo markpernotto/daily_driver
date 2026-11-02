@@ -146,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.capture:
         from relay import capture
 
-        return capture.run(Path(args.config).parent / "captures")
+        return capture.run(Path(args.config).parent / "captures", fake=args.fake)
     if args.haptic_test:
         from relay import haptics
 
