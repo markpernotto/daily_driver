@@ -302,3 +302,168 @@ def disc_mesh(
     verts = np.vstack([[cx, cy, cz], ring])
     faces = np.array([[0, 1 + (i + 1) % segments, 1 + i] for i in range(segments)], dtype=np.int64)
     return verts, faces
+
+
+# Bridges and underpasses. Bare-earth DEMs (lidar especially) fill the void under a deck at
+# ground level and blur the abutment edges, and structures newer than the survey are not in
+# the DEM at all, so decks and the roads beneath them need rules rather than samples.
+
+
+def polyline_s(points: np.ndarray) -> np.ndarray:
+    """Cumulative plan distance along a polyline (first two columns)."""
+    pts = np.asarray(points, dtype=np.float64)
+    if len(pts) < 2:
+        return np.zeros(len(pts))
+    seg = np.linalg.norm(np.diff(pts[:, :2], axis=0), axis=1)
+    return np.concatenate([[0.0], np.cumsum(seg)])
+
+
+def seg_intersections(a: np.ndarray, b: np.ndarray) -> list[tuple[int, float, int, float]]:
+    """Plan crossings of polylines a and b (first two columns): (ia, ta, ib, tb) with
+    segment index and parameter along each. Parallel segments never count."""
+    a = np.asarray(a, dtype=np.float64)[:, :2]
+    b = np.asarray(b, dtype=np.float64)[:, :2]
+    if len(a) < 2 or len(b) < 2:
+        return []
+    p = a[:-1][:, None, :]
+    r = (a[1:] - a[:-1])[:, None, :]
+    q = b[:-1][None, :, :]
+    s = (b[1:] - b[:-1])[None, :, :]
+    den = r[..., 0] * s[..., 1] - r[..., 1] * s[..., 0]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        qp = q - p
+        t = (qp[..., 0] * s[..., 1] - qp[..., 1] * s[..., 0]) / den
+        u = (qp[..., 0] * r[..., 1] - qp[..., 1] * r[..., 0]) / den
+    hit = (np.abs(den) > 1e-9) & (t >= 0) & (t <= 1) & (u >= 0) & (u <= 1)
+    out = []
+    for ia, ib in zip(*np.nonzero(hit), strict=True):
+        out.append((int(ia), float(t[ia, ib]), int(ib), float(u[ia, ib])))
+    return out
+
+
+def abutment_height(ground, end_xy: np.ndarray, out_dir: np.ndarray, margin: float) -> float:
+    """Deck height at a bridge end: the highest ground from the end outward along the
+    approach for `margin` m, so a way that stops short of the abutment, or a DEM that
+    blurs it, still puts the deck on top of the embankment. `ground(xy) -> heights`."""
+    d = np.asarray(out_dir, dtype=np.float64)[:2]
+    n = float(np.hypot(*d))
+    if n < 1e-9 or margin <= 0:
+        return float(ground(np.asarray(end_xy)[None, :2])[0])
+    steps = np.arange(0.0, margin + 0.5, 1.0)
+    pts = np.asarray(end_xy)[:2][None, :] + steps[:, None] * (d / n)[None, :]
+    return float(np.max(ground(pts)))
+
+
+def pin_heights(h: np.ndarray, s: np.ndarray, pins: dict[int, float], blend_m: float) -> np.ndarray:
+    """Force sample `i` to `pins[i]` and blend linearly back into the profile over blend_m,
+    replacing the (unreliable) samples in between."""
+    out = np.asarray(h, dtype=np.float64).copy()
+    for i, target in pins.items():
+        d = np.abs(s - s[i])
+        if blend_m > 0:
+            lo, hi = s[i] - blend_m, s[i] + blend_m
+            h_lo = float(np.interp(lo, s, h))
+            h_hi = float(np.interp(hi, s, h))
+            zone = d < blend_m
+            side = np.where(s[zone] < s[i], h_lo, h_hi)
+            out[zone] = target + (side - target) * (d[zone] / blend_m)
+        out[i] = target
+    return out
+
+
+def underpass_heights(
+    h: np.ndarray, s: np.ndarray, crossings: list[tuple[float, float, float]], grade: float
+) -> np.ndarray:
+    """Dig a profile under bridges. Each crossing is (s_cross, max_height, half_span):
+    samples within half_span of the crossing are void fill and get replaced by a straight
+    line between the samples outside, then the whole profile is held at or below
+    max_height + grade x distance so the dip is drivable both ways."""
+    out = np.asarray(h, dtype=np.float64).copy()
+    for s_c, max_h, half in crossings:
+        if half > 0:
+            zone = np.abs(s - s_c) < half
+            keep = ~zone
+            if keep.sum() >= 2:
+                out[zone] = np.interp(s[zone], s[keep], out[keep])
+        out = np.minimum(out, max_h + grade * np.abs(s - s_c))
+    return out
+
+
+def underpass_crossings(
+    dense: np.ndarray,
+    s: np.ndarray,
+    node_ids: list[int],
+    decks: list[tuple[np.ndarray, np.ndarray, float, set[int]]],
+    drop: float,
+    margin: float,
+) -> list[tuple[float, float, float]]:
+    """Where a way passes under bridge decks: (s_cross, max_height, half_span) per crossing
+    for underpass_heights(). A deck is (dense_xy, heights, width, node ids); ways sharing a
+    node with it are its approaches, not an underpass. `drop` is deck thickness plus the
+    required headroom; `margin` widens the void-fill zone beyond the deck edge."""
+    out: list[tuple[float, float, float]] = []
+    if len(dense) < 2:
+        return out
+    lo = dense[:, :2].min(axis=0)
+    hi = dense[:, :2].max(axis=0)
+    mine = set(node_ids)
+    for d_pts, d_h, d_w, d_nodes in decks:
+        if (d_pts[:, :2].max(axis=0) < lo - 1.0).any() or (
+            d_pts[:, :2].min(axis=0) > hi + 1.0
+        ).any():
+            continue
+        if d_nodes & mine:
+            continue
+        for ia, ta, ib, tb in seg_intersections(dense, d_pts):
+            s_c = s[ia] + ta * (s[ia + 1] - s[ia])
+            deck_h = d_h[ib] + tb * (d_h[ib + 1] - d_h[ib])
+            ra = dense[ia + 1, :2] - dense[ia, :2]
+            rb = d_pts[ib + 1, :2] - d_pts[ib, :2]
+            sin = abs(ra[0] * rb[1] - ra[1] * rb[0]) / max(np.hypot(*ra) * np.hypot(*rb), 1e-9)
+            half = (d_w / 2.0 + margin) / max(sin, 0.3)
+            out.append((float(s_c), float(deck_h - drop), float(half)))
+    return out
+
+
+def profile_breakpoints(s: np.ndarray, h: np.ndarray, keep: np.ndarray, tol: float) -> np.ndarray:
+    """Indices (a superset of `keep`, sorted) such that straight lines between them stay
+    within `tol` of the (s, h) profile: Douglas-Peucker on height only. The game places
+    traffic and spawns on straight lines between graph nodes, so hills and underpasses
+    between sparse OSM nodes need extra nodes or cars float."""
+    keep = np.unique(np.asarray(keep, dtype=int))
+    out = set(int(k) for k in keep)
+    stack = [(int(a), int(b)) for a, b in zip(keep[:-1], keep[1:], strict=True)]
+    while stack:
+        a, b = stack.pop()
+        if b - a < 2:
+            continue
+        line = np.interp(s[a : b + 1], [s[a], s[b]], [h[a], h[b]])
+        dev = np.abs(h[a : b + 1] - line)
+        i = int(np.argmax(dev))
+        if dev[i] > tol:
+            m = a + i
+            out.add(m)
+            stack.append((a, m))
+            stack.append((m, b))
+    return np.array(sorted(out), dtype=int)
+
+
+def arm_edge_height(xyz: np.ndarray, at: int, radius: float) -> float:
+    """Lowest height of a way's centerline exactly `radius` m (plan) from sample `at`,
+    looking both ways along the line; the junction disc there may not go lower."""
+    pts = np.asarray(xyz, dtype=np.float64)
+    best = float(pts[at, 1])
+    for step in (1, -1):
+        dist = 0.0
+        i = at
+        while 0 <= i + step < len(pts):
+            seg = float(np.hypot(pts[i + step, 0] - pts[i, 0], pts[i + step, 2] - pts[i, 2]))
+            if dist + seg >= radius:
+                f = (radius - dist) / seg if seg > 1e-9 else 0.0
+                best = min(best, float(pts[i, 1] + f * (pts[i + step, 1] - pts[i, 1])))
+                break
+            dist += seg
+            i += step
+        else:
+            best = min(best, float(pts[i, 1]))
+    return best

@@ -13,7 +13,9 @@ from pipeline.config import Config
 from pipeline.fetch_osm import OsmData
 from pipeline.projection import LocalFrame
 from pipeline.roads import (
-    bridge_heights,
+    Way,
+    abutment_height,
+    arm_edge_height,
     class_lift_m,
     densify_indexed,
     disc_mesh,
@@ -22,12 +24,17 @@ from pipeline.roads import (
     keep_outside,
     marking_offsets,
     offset_polyline,
+    pin_heights,
+    polyline_s,
+    profile_breakpoints,
     resample_3d,
     ribbon_mesh,
     road_maxspeed_mps,
     road_width_m,
     runs,
     smooth_heights,
+    underpass_crossings,
+    underpass_heights,
 )
 from pipeline.scenery import (
     Scenery,
@@ -54,6 +61,10 @@ def _concat(meshes: list[tuple[np.ndarray, np.ndarray]]) -> tuple[np.ndarray, np
 
 Layers = dict[str, tuple[np.ndarray, np.ndarray]]
 """Mesh layers by name: roads, markings_center, markings_lane. Each a (verts, faces) pair."""
+
+SYNTHETIC_NODE_BASE = 10**12
+"""Ids for graph nodes the pipeline adds between OSM nodes. Far above any OSM id, positive
+because the game uses negative ids as "no node", and exact in a JSON double."""
 
 
 def build_roads(
@@ -85,44 +96,130 @@ def build_roads(
         "lane": float(rc["markings"]["line_width_m"]),
         "edge": float(rc["markings"]["line_width_m"]),
     }
-    # Pass 2: profiles. Meshes wait until the ground is graded so ribbon edges can follow it.
-    pending = []
-    carve_xz, carve_h, carve_r, carve_inner = [], [], [], []
+    # Pass 2: geometry for every way, then height profiles. Bridges first: a deck's end
+    # heights come from the ground beyond each abutment and fix both the approach ends and
+    # the clearance for whatever crosses beneath (terrain.abutment_margin_m and friends).
+    geom: list[tuple[Way, np.ndarray, np.ndarray, list[int]]] = []
     for w in osm.ways:
-        pts = np.array([[osm.nodes[n].lat, osm.nodes[n].lon] for n in w.node_ids if n in osm.nodes])
-        if len(pts) < 2:
+        nids = [n for n in w.node_ids if n in osm.nodes]
+        if len(nids) < 2:
             continue
+        pts = np.array([[osm.nodes[n].lat, osm.nodes[n].lon] for n in nids])
         en = frame.latlon_to_local(pts[:, 0], pts[:, 1])
         dense, orig_idx = densify_indexed(en, float(rc["densify_m"]))
-        width = widths[w.osm_id]
-        if hf is not None:
-            h = hf.height_at(dense[:, 0], -dense[:, 1])
-            h = bridge_heights(h) if w.is_bridge else smooth_heights(h, int(rc["smooth_window"]))
+        geom.append((w, dense, orig_idx, nids))
+    abut: dict[int, float] = {}
+    decks: list[tuple[np.ndarray, np.ndarray, float, set[int]]] = []
+    margin = float(tc.get("abutment_margin_m", 10.0))
+    if hf is not None:
+
+        def ground(xy: np.ndarray) -> np.ndarray:
+            return hf.height_at(xy[:, 0], -xy[:, 1])
+
+        for w, dense, _, nids in geom:
             if not w.is_bridge:
-                fine = resample_3d(
-                    np.column_stack([dense[:, 0], h, -dense[:, 1]]), float(tc["carve_sample_m"])
-                )
-                carve_xz.append(fine[:, [0, 2]])
-                carve_h.append(fine[:, 1])
-                carve_r.append(np.full(len(fine), width / 2.0 + float(tc["carve_margin_m"])))
-                carve_inner.append(np.full(len(fine), width / 2.0 + 0.5))
+                continue
+            for end, out_dir, nid in (
+                (0, dense[0] - dense[1], nids[0]),
+                (-1, dense[-1] - dense[-2], nids[-1]),
+            ):
+                h_end = abutment_height(ground, dense[end], out_dir, margin)
+                abut[nid] = max(abut.get(nid, -np.inf), h_end)
+        for w, dense, _, nids in geom:
+            if w.is_bridge:
+                h = np.linspace(abut[nids[0]], abut[nids[-1]], len(dense))
+                decks.append((dense, h, widths[w.osm_id], set(nids)))
+    drop = float(tc.get("bridge_deck_m", 1.0)) + float(tc.get("underpass_clearance_m", 4.6))
+    grade = float(tc.get("underpass_grade", 0.07))
+    u_margin = float(tc.get("underpass_margin_m", 4.0))
+    profiles: list[np.ndarray] = []
+    for w, dense, orig_idx, nids in geom:
+        if hf is not None and w.is_bridge:
+            h = np.linspace(abut[nids[0]], abut[nids[-1]], len(dense))
+        elif hf is not None:
+            h = hf.height_at(dense[:, 0], -dense[:, 1])
+            s = polyline_s(dense)
+            pins = {int(orig_idx[k]): abut[n] for k, n in enumerate(nids) if n in abut}
+            crossings = underpass_crossings(dense, s, nids, decks, drop, u_margin)
+            # Void fill under decks and blurred abutments go before the smoother so they
+            # cannot leak into their neighbours; the pins and the clearance envelope are
+            # applied again after it so the smoother cannot undo them.
+            h = pin_heights(h, s, pins, margin)
+            h = underpass_heights(h, s, crossings, grade)
+            h = smooth_heights(h, int(rc["smooth_window"]))
+            h = pin_heights(h, s, pins, margin)
+            h = underpass_heights(h, s, [(sc, mh, 0.0) for sc, mh, _ in crossings], grade)
         else:
             h = np.full(len(dense), frame.base_elevation)
+        profiles.append(h)
+    if hf is not None:
+        # A dig must carry across way boundaries: a ramp that leaves the main road right
+        # at an underpass is lowered through the shared node at the same grade.
+        for _ in range(8):
+            node_h: dict[int, float] = {}
+            for (_w, _, orig_idx, nids), h in zip(geom, profiles, strict=True):
+                for k, n in enumerate(nids):
+                    node_h[n] = min(node_h.get(n, np.inf), float(h[orig_idx[k]]))
+            changed = False
+            for i, (w, dense, orig_idx, nids) in enumerate(geom):
+                if w.is_bridge:
+                    continue
+                h = profiles[i]
+                s = polyline_s(dense)
+                low = [
+                    (float(s[orig_idx[k]]), node_h[n], 0.0)
+                    for k, n in enumerate(nids)
+                    if node_h[n] < h[orig_idx[k]] - 0.01
+                ]
+                if low:
+                    profiles[i] = underpass_heights(h, s, low, grade)
+                    changed = True
+            if not changed:
+                break
+    pending = []
+    carve_xz, carve_h, carve_r, carve_inner = [], [], [], []
+    graph_tol = float(rc.get("graph_height_tol_m", 0.3))
+    synthetic = SYNTHETIC_NODE_BASE
+    arm_floor: dict[int, float] = defaultdict(lambda: np.inf)  # lowest arm at the disc edge
+    for (w, dense, orig_idx, nids), h in zip(geom, profiles, strict=True):
+        width = widths[w.osm_id]
+        if hf is not None and not w.is_bridge:
+            fine = resample_3d(
+                np.column_stack([dense[:, 0], h, -dense[:, 1]]), float(tc["carve_sample_m"])
+            )
+            carve_xz.append(fine[:, [0, 2]])
+            carve_h.append(fine[:, 1])
+            carve_r.append(np.full(len(fine), width / 2.0 + float(tc["carve_margin_m"])))
+            carve_inner.append(np.full(len(fine), width / 2.0 + 0.5))
+        if hf is not None:
+            # Extra graph nodes where the profile leaves the node-to-node line.
+            picks = profile_breakpoints(polyline_s(dense), h, orig_idx, graph_tol)
+            by_index = dict(zip(orig_idx.tolist(), nids, strict=True))
+            new_ids = []
+            for idx in picks.tolist():
+                if idx in by_index:
+                    new_ids.append(by_index[idx])
+                else:
+                    new_ids.append(synthetic)
+                    synthetic += 1
+            orig_idx, nids = picks, new_ids
         lift = class_lift_m(w, rc)
         xyz = frame.local_to_godot(dense, h + lift)
         node_xyz_way = xyz[orig_idx]
         junctions = []
-        for nid, p in zip(w.node_ids, node_xyz_way, strict=False):
+        for k, (nid, p) in enumerate(zip(nids, node_xyz_way, strict=True)):
             node_xyz[nid] = p
             if node_degree[nid] >= 2:
-                junctions.append((p, node_max_width[nid] / 2.0))
+                radius = node_max_width[nid] / 2.0
+                junctions.append((p, radius))
+                arm_floor[nid] = min(arm_floor[nid], arm_edge_height(xyz, int(orig_idx[k]), radius))
         pending.append((w, xyz, width, lift, junctions))
         edges.append(
             {
                 "id": w.osm_id,
                 "highway": w.highway,
                 "name": w.tags.get("name", ""),
-                "nodes": w.node_ids,
+                "nodes": nids,
                 "oneway": w.oneway,
                 "lanes": w.lanes,
                 "turn_lanes": w.tags.get("turn:lanes", ""),
@@ -196,9 +293,13 @@ def build_roads(
             radius = node_max_width[nid] / 2.0
             ring_y = None
             if hf is not None:
+                # The disc follows the graded ground (so a sloped junction has no lip on
+                # its downhill side) but never drops below the lowest arm's ribbon at the
+                # disc edge, so a bridge end or an uncarved corner cannot dent the road.
                 ring = disc_ring(center, radius)
                 ground = hf.height_at(ring[:, 0], ring[:, 2]) - frame.base_elevation
-                ring_y = np.maximum(center[1], ground + float(rc["lift_m"]))
+                ground_y = ground + float(rc["lift_m"]) + float(tc["carve_below_m"])
+                ring_y = np.maximum(ground_y, min(arm_floor[nid], center[1]))
             road_meshes.append(disc_mesh(center, radius, ring_y=ring_y))
     controls = []
     for n in osm.control_nodes(cfg.control_node_tags):

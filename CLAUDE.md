@@ -28,6 +28,13 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   collision on `markings*` and `canopy`. Scenery (`scenery.py`): buildings, trees, curbs
   as layers `buildings`, `trunks`, `canopy`, `curbs`; second Overpass query cached under
   `data/raw/overpass_scenery_*.json`. Tunables under `buildings:`, `trees:`, `curbs:`.
+  Bridges: a deck's end heights are the highest ground within `abutment_margin_m` beyond
+  each end (bare-earth DEMs blur abutments and fill the void under decks at ground level);
+  approaches are pinned to them; roads crossing under a deck are dug to
+  `underpass_clearance_m` at `underpass_grade`, propagated through shared nodes.
+  `uv run pipeline --city <id> clearance` lists headroom at every crossing. Graph edges
+  get extra nodes (ids from 10^12 up) where the profile leaves the node line by more than
+  `roads.graph_height_tol_m`; traffic and spawns ride on graph lines, not the mesh.
   Terrain: `terrain.py` Heightfield is the single source of heights (DEM resampled to the
   tile-aligned 10 m grid, triangle interpolation identical to the mesh); roads sample it,
   then `carve` grades the grid under them. Keep roads and terrain on that one grid or

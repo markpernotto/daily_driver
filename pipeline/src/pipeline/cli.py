@@ -1,4 +1,4 @@
-"""`uv run pipeline [--city <id>] <command>`: build, fetch-osm, fetch-dem, clean."""
+"""`uv run pipeline [--city <id>] <command>`: build, fetch-osm, fetch-dem, clean, clearance."""
 
 from __future__ import annotations
 
@@ -109,6 +109,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("fetch-osm", help="fetch and cache OSM only")
     sub.add_parser("fetch-dem", help="fetch and mosaic DEM only")
     sub.add_parser("clean", help="remove build outputs (keeps raw cache)")
+    sub.add_parser("clearance", help="list headroom under every bridge in the built tiles")
     args = ap.parse_args(argv)
     cfg = Config.load(Path(args.config), args.city)
     print(f"city: {cfg.city['name']} ({cfg.city_id})")
@@ -129,6 +130,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "clean":
         return cmd_clean(cfg)
+    if args.cmd == "clearance":
+        from pipeline.check import report_clearance
+
+        tc = cfg.raw["terrain"]
+        low = report_clearance(
+            cfg.path("out_dir") / "tiles.json",
+            float(tc.get("bridge_deck_m", 1.0)),
+            float(tc.get("underpass_clearance_m", 4.6))
+            - float(cfg.roads.get("graph_height_tol_m", 0.3))
+            - 0.1,
+        )
+        return 1 if low else 0
     return 1
 
 

@@ -18,10 +18,23 @@ terrain:
   embankment_slope: 2.0
   embankment_max_m: 40.0
   bridge_deck_m: 1.0     # deck thickness drawn under bridge ways
+  # Bridges. Bare-earth DEMs fill the void under a deck at ground level and blur the
+  # abutments, and structures newer than the survey are missing entirely, so: a deck end
+  # takes the highest ground within abutment_margin_m beyond the end, the approach way is
+  # pinned to the same height there, and any road crossing beneath is dug to at least
+  # underpass_clearance_m below the deck underside, descending at no more than
+  # underpass_grade (0.07 = 7 %). Void fill under the deck is replaced by a straight line.
+  abutment_margin_m: 10.0
+  underpass_clearance_m: 4.6
+  underpass_grade: 0.07
+  underpass_margin_m: 4.0  # extra plan margin around the deck treated as void fill
 
 roads:
   densify_m: 5.0         # centerline sample spacing
   smooth_window: 7       # odd number of samples for the moving-average height smoother
+  # Extra graph nodes are inserted where the road profile leaves the straight line between
+  # OSM nodes by more than this; traffic and spawns ride on graph lines, not the mesh.
+  graph_height_tol_m: 0.3
   lift_m: 0.15           # ribbon height above terrain
   lane_width_m: 3.6
   shoulder_m: 1.0        # paved shoulder / gutter each side, added to lanes-based widths

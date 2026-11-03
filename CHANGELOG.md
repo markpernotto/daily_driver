@@ -229,3 +229,35 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   the compound CRS, and mosaics at `terrain.mosaic_res_m` (Bend 2.5 m) with averaging.
   Bend's mesh spacing is 5 m (20k triangles per tile of terrain). Mark's cap: keep the
   map under 10 GB. `--spacing 10` builds a lighter set for the Quest.
+
+## Bridges and underpasses (2026-11-03)
+
+- Mark: "it doesn't look that much different ... I haven't tried going under a bridge yet".
+  Checked before he did: `uv run pipeline --city bend clearance` (new) found 52 road
+  crossings under bridges and 10 with under 1.3 m of headroom, Franklin under the Parkway
+  at zero. Three causes: bare-earth lidar fills the void under a deck at ground level, so
+  the lower road rode over the fill; some OSM bridge ways stop short of the abutments, so
+  the deck sampled the blurred embankment edge 3 m low (Murphy, 3rd Street, Baker Road);
+  and the Cooley Road and Empire interchange structures are newer than the 2023 survey.
+- Pipeline rules (tunables under `terrain:`): a deck end takes the highest ground within
+  `abutment_margin_m` beyond the end; approach ways are pinned to it; a road crossing
+  under a deck is dug to `underpass_clearance_m` below the deck underside at no more than
+  `underpass_grade`, with the void fill replaced by a straight line first; the dig carries
+  across way boundaries through shared nodes. After the rebuild every Bend crossing has
+  at least 4.6 m in the mesh.
+- Graph nodes now follow the profile: extra nodes (ids from 10^12 up) are inserted wherever the
+  road leaves the node-to-node line by more than `roads.graph_height_tol_m` (0.3 m). Traffic
+  cars and spawns ride on graph lines, so this stops them floating in dips and on hills
+  between sparse OSM nodes. Bend: 4858 extra nodes on 75k.
+- Junction discs follow the graded ground instead of sitting flat at the node height,
+  floored at the lowest arm's ribbon at the disc edge. On a 4.5 % grade the old flat disc
+  left a 0.2 m lip on its downhill side; the SUV test on Northwest Franklin Avenue
+  (Bond to Wall) got two wheels airborne at 37 mph from it.
+- Traffic: stops at signals and stop signs are planned on the comfortable brake rate to
+  end `stop_margin_m` before the line (was the full brake rate to the line itself, so lag
+  carried a car over the line, and 1 m past it the signal check stopped applying and the
+  car went through a long-standing red at walking pace). A slow car that still overshoots
+  holds until green. The cut-in test now picks a car on a straight run.
+- Known, not fixed: two cars from opposite approaches on the same green can meet when one
+  turns left across the other (no protected-left logic yet). Shows up as a rare overlap in
+  `traffic_test.gd`.

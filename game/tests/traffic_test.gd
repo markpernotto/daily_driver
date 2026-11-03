@@ -88,16 +88,20 @@ func _initialize() -> void:
 	# is expected; a runaway is not.
 	_check(max_over < 4.0, "no car runs away past its speed target")
 	# Cut in: park the player 14 m ahead of a moving car, in its lane, facing the same way.
+	# The victim must be on a straight run so the spot 14 m ahead is on its path.
 	var victim: TrafficCar = null
+	var spot := Vector3.ZERO
 	for c in traffic.cars:
 		if c.speed > 5.0:
-			victim = c
-			break
+			var ahead: Variant = _point_along(c, 14.0)
+			if ahead != null and _straight_for(c, 30.0):
+				victim = c
+				spot = ahead
+				break
 	if victim == null:
-		printerr("FAIL: no moving car to test the cut-in against")
+		printerr("FAIL: no moving car on a straight to test the cut-in against")
 		_fails += 1
 	else:
-		var spot := victim.global_position + victim.heading * 14.0
 		car.reset_to(Transform3D(Basis.looking_at(victim.heading, Vector3.UP), spot))
 		car.input.throttle = 0.0
 		car.input.brake = 1.0
@@ -110,3 +114,33 @@ func _initialize() -> void:
 		_check(closest > 3.0, "car does not hit the parked player")
 	print("PASS" if _fails == 0 else "FAIL (%d)" % _fails)
 	quit(0 if _fails == 0 else 1)
+
+
+## Point `d` m ahead of the car along its own path, or null if the path ends first.
+func _point_along(c: TrafficCar, d: float) -> Variant:
+	var pos := c.position_on_path()
+	var k := c.seg + 1
+	while k < c.path_pts.size():
+		var nxt := c.path_pts[k]
+		var seg := pos.distance_to(nxt)
+		if seg >= d:
+			return pos.lerp(nxt, d / maxf(seg, 0.001))
+		d -= seg
+		pos = nxt
+		k += 1
+	return null
+
+
+## True when every path segment within `d` m ahead stays within 15 degrees of the heading.
+func _straight_for(c: TrafficCar, d: float) -> bool:
+	var pos := c.position_on_path()
+	var k := c.seg + 1
+	while k < c.path_pts.size() and d > 0.0:
+		var seg := c.path_pts[k] - pos
+		seg.y = 0.0
+		if seg.length() > 0.5 and rad_to_deg(seg.angle_to(c.heading)) > 15.0:
+			return false
+		d -= seg.length()
+		pos = c.path_pts[k]
+		k += 1
+	return d <= 0.0

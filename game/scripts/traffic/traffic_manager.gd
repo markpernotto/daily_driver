@@ -487,7 +487,9 @@ func _step(car: TrafficCar, delta: float) -> void:
 			var phase := signals.phase_for(nid, e_in, dir_in)
 			if phase >= 0:
 				var line := dist - config.stop_line_m
-				if line > -1.0:
+				# Past the line by more than 1 m the car is in the box and goes, unless it
+				# crept over slowly: then it holds until green.
+				if line > -1.0 or (line > -config.stop_line_m and car.speed < 1.5):
 					var st := signals.state(nid, phase, now)
 					var must_stop := st == TrafficSignals.RED
 					if st == TrafficSignals.YELLOW:
@@ -497,14 +499,14 @@ func _step(car: TrafficCar, delta: float) -> void:
 					if must_stop and car.runs_fresh_red and signals.state(nid, phase, now - config.run_fresh_red_s) != TrafficSignals.RED:
 						must_stop = false
 					if must_stop:
-						v_target = minf(v_target, _v_allowed(0.0, maxf(line, 0.0), b))
+						v_target = minf(v_target, _stop_speed(line))
 		# Stop sign / yield.
 		if _controls.has(nid) and not car.served.has(nid) and e_in >= 0:
 			var c: Dictionary = _controls[nid]
 			if _control_applies(c, nid, e_in, dir_in):
 				var line := dist - config.stop_line_m
 				if str(c["type"]) == "stop":
-					v_target = minf(v_target, _v_allowed(0.0, maxf(line, 0.0), b))
+					v_target = minf(v_target, _stop_speed(line))
 					if line < 1.5 and car.speed < (2.0 if car.rolling_stops else 0.3):
 						car.stop_timer += delta
 						if car.stop_timer >= (0.0 if car.rolling_stops else config.stop_wait_s):
@@ -636,6 +638,11 @@ func _release_claim(car: TrafficCar) -> void:
 ## Speed allowed now so that `v_req` can be reached after `dist` metres at decel `b`.
 static func _v_allowed(v_req: float, dist: float, b: float) -> float:
 	return sqrt(v_req * v_req + 2.0 * b * maxf(dist, 0.0))
+
+
+## Speed that still stops before a line `line` m ahead with the margin, braking comfortably.
+func _stop_speed(line: float) -> float:
+	return _v_allowed(0.0, line - config.stop_margin_m, config.comfortable_brake_mps2)
 
 
 func _control_applies(c: Dictionary, nid: int, ei: int, dir: int) -> bool:

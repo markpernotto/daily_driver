@@ -140,3 +140,95 @@ def test_marking_offsets_two_way_and_one_way():
         [0, 1],
         [3, 4, 5],
     ]
+
+
+def test_seg_intersections_and_polyline_s():
+    from pipeline.roads import polyline_s, seg_intersections
+
+    a = np.array([[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]])
+    b = np.array([[15.0, -5.0], [15.0, 5.0]])
+    hits = seg_intersections(a, b)
+    assert len(hits) == 1
+    ia, ta, ib, tb = hits[0]
+    assert (ia, ib) == (1, 0) and ta == pytest.approx(0.5) and tb == pytest.approx(0.5)
+    assert seg_intersections(a, a + [0.0, 1.0]) == []  # parallel never counts
+    assert np.allclose(polyline_s(a), [0.0, 10.0, 20.0])
+
+
+def test_abutment_height_takes_highest_ground_beyond_end():
+    from pipeline.roads import abutment_height
+
+    def ground(xy):
+        # Embankment top is 3 m higher than the blurred bridge end, 6 m out.
+        return np.where(xy[:, 0] >= 6.0, 55.7, 52.0)
+
+    end = np.array([0.0, 0.0])
+    assert abutment_height(ground, end, np.array([1.0, 0.0]), 10.0) == pytest.approx(55.7)
+    assert abutment_height(ground, end, np.array([-1.0, 0.0]), 10.0) == pytest.approx(52.0)
+    assert abutment_height(ground, end, np.array([1.0, 0.0]), 0.0) == pytest.approx(52.0)
+
+
+def test_pin_heights_blends_to_profile():
+    from pipeline.roads import pin_heights
+
+    s = np.arange(0.0, 55.0, 5.0)
+    h = np.full(len(s), 52.0)
+    out = pin_heights(h, s, {0: 55.7}, 10.0)
+    assert out[0] == pytest.approx(55.7)
+    assert out[1] == pytest.approx(53.85)  # halfway through the blend
+    assert np.allclose(out[2:], 52.0)
+
+
+def test_underpass_heights_digs_a_drivable_dip():
+    from pipeline.roads import underpass_heights
+
+    s = np.arange(0.0, 205.0, 5.0)
+    h = np.full(len(s), 5.0)
+    h[18:23] = 9.0  # void fill under the deck sits above street level
+    out = underpass_heights(h, s, [(100.0, -0.5, 12.0)], 0.07)
+    i = np.argmin(np.abs(s - 100.0))
+    assert out[i] == pytest.approx(-0.5)
+    assert np.all(out <= 5.0 + 1e-9)  # void fill replaced, nothing raised
+    grades = np.abs(np.diff(out)) / 5.0
+    assert grades.max() <= 0.07 + 1e-9
+    assert out[0] == pytest.approx(5.0) and out[-1] == pytest.approx(5.0)
+
+
+def test_underpass_crossings_skip_approaches():
+    from pipeline.roads import polyline_s, underpass_crossings
+
+    road = np.array([[0.0, 0.0], [50.0, 0.0], [100.0, 0.0]])
+    deck = np.array([[60.0, -20.0], [60.0, 20.0]])
+    decks = [(deck, np.array([10.0, 10.0]), 12.0, {7, 8})]
+    s = polyline_s(road)
+    xs = underpass_crossings(road, s, [1, 2, 3], decks, 5.6, 4.0)
+    assert len(xs) == 1
+    s_c, max_h, half = xs[0]
+    assert (
+        s_c == pytest.approx(60.0) and max_h == pytest.approx(4.4) and half == pytest.approx(10.0)
+    )
+    assert underpass_crossings(road, s, [1, 7], decks, 5.6, 4.0) == []  # shares a node
+
+
+def test_profile_breakpoints_track_a_dip():
+    from pipeline.roads import profile_breakpoints
+
+    s = np.arange(0.0, 105.0, 5.0)
+    h = np.maximum(0.0, 3.0 - 0.07 * np.abs(s - 50.0))  # a bump between two nodes
+    keep = np.array([0, 20])
+    picks = profile_breakpoints(s, h, keep, 0.3)
+    assert picks[0] == 0 and picks[-1] == 20 and 10 in picks
+    line = np.interp(s, s[picks], h[picks])
+    assert np.abs(line - h).max() <= 0.3
+    assert profile_breakpoints(s, np.zeros_like(s), keep, 0.3).tolist() == [0, 20]
+
+
+def test_arm_edge_height_walks_both_ways():
+    from pipeline.roads import arm_edge_height
+
+    # Heading -Z, descending 5 % toward -Z; node in the middle.
+    z = -np.arange(0.0, 55.0, 5.0)
+    xyz = np.column_stack([np.zeros_like(z), 10.0 + 0.05 * z, z])
+    assert arm_edge_height(xyz, 5, 6.0) == pytest.approx(10.0 - 0.05 * 31.0)
+    assert arm_edge_height(xyz, 0, 6.0) == pytest.approx(10.0 - 0.05 * 6.0)
+    assert arm_edge_height(xyz, 10, 100.0) == pytest.approx(10.0 - 0.05 * 50.0)

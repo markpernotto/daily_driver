@@ -46,6 +46,9 @@ extends Resource
 ## Stop at a stop sign for this long.
 @export var stop_wait_s: float = 1.0
 @export var stop_line_m: float = 3.0
+## Stops are planned to end this far before the line, on the comfortable brake rate, so
+## the lag between target and actual speed never carries a car over the line.
+@export var stop_margin_m: float = 0.5
 @export var yield_speed_mps: float = 4.0
 ## Cars inside a roundabout within this distance upstream of an entry make an entering
 ## car wait.

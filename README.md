@@ -100,7 +100,9 @@ land in `game/world/tiles/<city>/` and are not committed.
 Terrain detail is two numbers in the city file: which USGS elevation product to fetch
 (Bend uses the 0.5 m lidar tiles, 2.4 GB; the 10 m product is about 400 MB per cell and
 the default for new cities) and the mesh spacing the game draws (Bend 5 m; `--spacing 10`
-on the build command makes a lighter set for the Quest).
+on the build command makes a lighter set for the Quest). Bridges are built from rules
+rather than the survey, because lidar cannot see under a deck: every underpass gets at
+least 4.6 m of headroom, and `uv run pipeline --city bend clearance` lists them all.
 
 ## Developer setup (macOS, Apple silicon)
 
