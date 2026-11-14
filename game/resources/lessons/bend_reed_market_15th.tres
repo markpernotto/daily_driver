@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LessonSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/rules/lesson_spec.gd" id="1_lesson"]
+
+[resource]
+script = ExtResource("1_lesson")
+id = "bend_reed_market_15th"
+title = "Reed Market and 15th: third exit"
+city = "bend"
+mode = "lesson"
+start_position = Vector3(2899.3, 29.7, 2274.6)
+start_name = "Southeast Reed Market Road"
+destination_position = Vector3(2537.5, 26.9, 1749.9)
+destination_name = "Southeast 15th Street, north of Reed Market"
+traffic_density_index = 1
+intro = "Welcome to your first roundabout. Drive west on Reed Market Road to the roundabout at 15th Street and take the third exit, north onto 15th. Slow to about 15 before you enter, look {far_side} and give way to anyone already in the circle, keep to your lane, and signal {side} just after you pass the exit before yours."

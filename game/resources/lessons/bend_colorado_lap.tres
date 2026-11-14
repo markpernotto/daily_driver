@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LessonSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/rules/lesson_spec.gd" id="1_lesson"]
+
+[resource]
+script = ExtResource("1_lesson")
+id = "bend_colorado_lap"
+title = "Colorado Avenue: two roundabouts"
+city = "bend"
+mode = "lesson"
+start_position = Vector3(-441.9, -2.6, 936.9)
+start_name = "Southwest Colorado Avenue, east of the bridge"
+destination_position = Vector3(-1031.4, 18.3, 1731.0)
+destination_name = "Southwest Colorado Avenue, past Columbia Street"
+traffic_density_index = 1
+intro = "Follow Colorado Avenue west over the river and straight through two roundabouts, at Simpson Avenue and at Columbia Street. At each one: slow down, give way to traffic from your {far_side}, and signal {side} before you leave."

@@ -6,6 +6,7 @@ var _status: Label
 var _entry: LineEdit
 var _matches: Label
 var _places: Places
+var _lesson_list := false
 @onready var _input: DriverInput = $DriverInput
 
 
@@ -15,7 +16,7 @@ func _ready() -> void:
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(box)
 	var title := Label.new()
-	title.text = "BEND DRIVE\n\n  B  Drive the selected city\n  S  Pick a starting point on the map, then drive\n  D  Drive (flat test plane)\n  1-5  Choose vehicle   (V next)\n  M  Next city\n  C  Calibrate wheel, pedals, shifter\n  I  Input debug\n  Esc  Quit\n"
+	title.text = "BEND DRIVE\n\n  B  Drive the selected city\n  S  Pick a starting point on the map, then drive\n  D  Drive (flat test plane)\n  1-5  Choose vehicle   (V next)\n  M  Next city\n  L  Lessons: coached drives and scored runs in this city\n  C  Calibrate wheel, pedals, shifter\n  I  Input debug\n  Esc  Quit\n"
 	box.add_child(title)
 	_status = Label.new()
 	box.add_child(_status)
@@ -52,11 +53,29 @@ func _unhandled_input(event: InputEvent) -> void:
 			_entry.visible = false
 			_matches.text = ""
 		return
-	match (event as InputEventKey).keycode:
+	var code := (event as InputEventKey).keycode
+	if _lesson_list:
+		if code >= KEY_1 and code <= KEY_9:
+			var paths := Session.lesson_paths(Session.city)
+			var i := code - KEY_1
+			if i < paths.size():
+				Session.lesson_path = paths[i]
+				Session.start_request = ""
+				get_tree().change_scene_to_file("res://scenes/drive_city.tscn")
+			return
+		_lesson_list = false
+		_matches.text = ""
+		if code == KEY_ESCAPE or code == KEY_L:
+			return
+	match code:
+		KEY_L:
+			_lesson_list = true
+			_matches.text = "LESSONS in %s (press the number, Esc to close):\n%s" % [Session.city_name(), Session.lesson_menu_text(Session.city)]
 		KEY_D:
 			get_tree().change_scene_to_file("res://scenes/drive_flat.tscn")
 		KEY_B:
 			Session.start_request = ""
+			Session.lesson_path = ""
 			get_tree().change_scene_to_file("res://scenes/drive_city.tscn")
 		KEY_S:
 			var tw := TileWorld.new()

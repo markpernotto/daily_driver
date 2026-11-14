@@ -31,6 +31,7 @@ In the menu:
 | D | Drive on a flat test plane |
 | 1 to 5 | Choose the vehicle: 1 sedan, 2 SUV, 3 transit van, 4 semi tractor, 5 dump truck (V cycles) |
 | M | Next city |
+| L | Lessons: coached drives and scored runs in this city (then press the lesson's number) |
 | C | Calibrate the wheel, pedals and shifter |
 | I | Show raw input values |
 | Esc | Quit |
@@ -44,6 +45,7 @@ forward gear to drive or in reverse to back up. The keyboard still works for a f
 | N | Pick a destination on the city map (X in the pause menu picks one at random) |
 | G | Pick a new starting point on the city map and move the car there |
 | F | Free drive: drop the destination and the directions |
+| L | In the pause menu: pick a lesson for this city |
 | T / Y / H | In the pause menu: traffic density (off, light, normal, heavy), driver skill (all careful, a few erratic, many erratic), and whether cars are solid or you can drive through them |
 | R | Put the car back on the nearest road |
 | V | Switch between the driver's seat and a chase view |
@@ -61,16 +63,29 @@ spoken. F goes back to free drive.
 The first launch after a map rebuild takes about a minute while the game imports the
 tiles. After that it starts in a few seconds.
 
+## Lessons
+
+A lesson moves you to a starting point, gives you a destination through one or more
+roundabouts, talks you through each one as you approach, and scores the drive: 100 to
+start, points off for each infraction the rules engine catches (too fast into the
+roundabout, not giving way, no signal on the way out, and the ordinary ones like speeding
+or a missed stop). The report card appears when you arrive and is saved under the game's
+session folder. An assessment is the same drive with no coaching and a higher pass mark.
+Bend has Reed Market and 15th, and the two Colorado Avenue roundabouts in both forms;
+Milton Keynes has a keep-left run along Childs Way. Lessons are data files in
+`game/resources/lessons/`, so adding one is a matter of two map points and some text.
+
 ## What's done and what's next
 
 Built and working: the map pipeline, real elevation, buildings, trees, curbs and lane
 paint for Bend, Shreveport, Manhattan and Milton Keynes; five vehicle classes with their own size, seat height,
 weight and gearing; wheel, pedal and shifter input over the Mac relay; turn-by-turn
 navigation with voice; traffic lights; rules enforcement with fines and a session log;
-other cars that obey the same rules, in four density and skill presets.
+other cars that obey the same rules, in four density and skill presets; roundabout lessons
+and assessments with a score card.
 
-Next, in order: a roundabout lesson that scores a lap, the Quest 3 headset build, a
-manual transmission mode with clutch, and scripted hazard scenarios. The full plan and the acceptance test for each phase are in
+Next, in order: the Quest 3 headset build, a manual transmission mode with clutch, the
+Cannonball road-trip mode, and scripted hazard scenarios. The full plan and the acceptance test for each phase are in
 `docs/spec.md`; the history is in `CHANGELOG.md`.
 
 ## Parts

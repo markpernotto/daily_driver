@@ -14,6 +14,8 @@ var _debug: Label
 var _notice: Label
 var _toast: Label
 var _score: Label
+var _lesson: Label
+var _report: Label
 var _toast_timer := 0.0
 @export var toast_seconds: float = 4.0
 
@@ -29,6 +31,9 @@ var units: String = "metric"
 ## Set by the drive scene (stuck countdown etc.); shown in the center when not empty.
 var scene_notice: String = ""
 var traffic_name: String = ""
+## Lesson status line (top left) and the report card (centre) from the drive scene.
+var lesson_text: String = ""
+var lesson_report: String = ""
 
 
 func _ready() -> void:
@@ -40,6 +45,7 @@ func _ready() -> void:
 	_road = _label(left, 30)
 	_turn = _label(left, 26, Color(1.0, 0.95, 0.6))
 	_dest = _label(left, 20, Color(0.75, 0.9, 1.0))
+	_lesson = _label(left, 22, Color(0.7, 1.0, 0.7))
 	# Top right: speed and limit sign.
 	var right := HBoxContainer.new()
 	right.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -100,6 +106,16 @@ func _ready() -> void:
 	_score.add_theme_color_override("font_outline_color", Color.BLACK)
 	_score.add_theme_constant_override("outline_size", 5)
 	add_child(_score)
+	_report = Label.new()
+	_report.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_report.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_report.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_report.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_report.add_theme_font_size_override("font_size", 26)
+	_report.add_theme_color_override("font_color", Color(0.85, 1.0, 0.85))
+	_report.add_theme_color_override("font_outline_color", Color.BLACK)
+	_report.add_theme_constant_override("outline_size", 8)
+	add_child(_report)
 	_notice = Label.new()
 	_notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_notice.add_theme_font_size_override("font_size", 40)
@@ -145,6 +161,8 @@ func _process(_delta: float) -> void:
 	_road.text = road_name + ("   " + road_flags if road_flags != "" else "")
 	_turn.text = instruction
 	_dest.text = "Drive to %s (%s)" % [destination, Units.distance(remaining_m, units)] if destination != "" else "Free drive   (N: destination on the map   G: move to a new starting point)"
+	_lesson.text = lesson_text
+	_report.text = lesson_report
 	_debug.text = "%s   gear %s   %4.0f rpm%s   traffic: %s\nsteer %+.2f  thr %.2f  brk %.2f  clu %.2f   %s\nV camera  R reset  N destination  G start point  F free drive  Esc pause menu" % [
 		_car.spec.display_name, _car.gear_label(), d.rpm, "  STALLED" if d.stalled else "", traffic_name,
 		i.steering, i.throttle, i.brake, i.clutch,

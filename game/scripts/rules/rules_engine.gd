@@ -368,8 +368,9 @@ func _check_roundabout(mph: float, now: float, pos: Vector3) -> void:
 		_in_roundabout = true
 		if traffic != null and absf(mph) > config.yield_speed_mph * 0.5:
 			var entry := _shared_node(_last_edges[_last_edges.size() - 1][0], _edge_index) if not _last_edges.is_empty() else -1
-			var entry_pos: Vector3 = world.meta["graph"]["nodes"].get(str(entry), null) if entry >= 0 else null
-			if entry_pos != null and traffic.roundabout_cars_near(Vector3(entry_pos[0], entry_pos[1], entry_pos[2]), traffic.config.roundabout_gap_m) > 0:
+			var raw: Variant = world.meta["graph"]["nodes"].get(str(entry), null) if entry >= 0 else null
+			var entry_pos := Vector3(raw[0], raw[1], raw[2]) if raw is Array else Vector3.INF
+			if entry_pos != Vector3.INF and traffic.roundabout_cars_near(entry_pos, traffic.config.roundabout_gap_m) > 0:
 				_emit("yield_traffic", "major", "DID NOT YIELD TO TRAFFIC IN THE ROUNDABOUT",
 					{"gap_m": traffic.config.roundabout_gap_m}, now, pos)
 		if absf(mph) > config.roundabout_entry_mph:

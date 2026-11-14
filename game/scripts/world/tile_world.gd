@@ -113,6 +113,45 @@ func _nearest_on_edge(e: Dictionary, from: Vector3) -> Dictionary:
 	return {"edge": e, "point": best_q, "dir": best_dir, "distance": sqrt(best_d)}
 
 
+## Like nearest_edge, but a one-way edge pointing away from `toward` is passed over, so a
+## lesson start snaps to the carriageway that leads to its destination. The returned "dir"
+## points toward the destination along the edge.
+func nearest_edge_toward(from: Vector3, toward: Vector3) -> Dictionary:
+	var edges: Array = meta.get("graph", {}).get("edges", [])
+	if edges.is_empty():
+		return {}
+	var cx := floori(from.x / GRID_CELL_M)
+	var cz := floori(from.z / GRID_CELL_M)
+	var want := toward - from
+	want.y = 0.0
+	var best := {}
+	var best_d := INF
+	var seen: Dictionary = {}
+	for ring in 3:
+		for dx in range(-ring, ring + 1):
+			for dz in range(-ring, ring + 1):
+				if maxi(absi(dx), absi(dz)) != ring:
+					continue
+				for i in _edge_cells.get("%d_%d" % [cx + dx, cz + dz], PackedInt32Array()):
+					if seen.has(i):
+						continue
+					seen[i] = true
+					var hit := _nearest_on_edge(edges[i], from)
+					var oneway := int((edges[i] as Dictionary).get("oneway", 0))
+					var dir: Vector3 = hit["dir"] * (oneway if oneway != 0 else 1)
+					if oneway != 0 and dir.dot(want) < 0.0:
+						continue  # leads away from where we are going
+					if oneway == 0 and dir.dot(want) < 0.0:
+						dir = -dir
+					if hit["distance"] < best_d:
+						best_d = hit["distance"]
+						best = hit
+						best["dir"] = dir
+		if not best.is_empty() and best_d < GRID_CELL_M * ring:
+			break
+	return best
+
+
 ## +1.0 where traffic keeps right, -1.0 where it keeps left (tiles.json city.drive_side).
 func side_sign() -> float:
 	return -1.0 if str(meta.get("city", {}).get("drive_side", "right")) == "left" else 1.0

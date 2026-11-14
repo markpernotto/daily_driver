@@ -280,3 +280,22 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
 - `traffic_test.gd -- --city <id>` now also asserts every car on a two-way road is on the
   city's side of the centre line (judged against the car's own edge when aligned with it).
   Milton Keynes: 0 wrong-side samples, 0 red crossings, cut-in stop from a 60 mph road.
+
+## Phase 6 lessons: roundabout lesson and assessment (2026-11-14)
+
+- `LessonSpec` resources (data, not code, as the spec asked) and a `Lesson` runner: the car
+  is moved to the start on the carriageway that leads to the destination, the Navigator
+  routes and narrates, the lesson coaches before each roundabout on the route (lesson
+  mode) or stays quiet (assessment), scores 100 minus per-rule deductions, and shows and
+  saves a report card on arrival. Main menu L and pause menu L list the city's lessons.
+- Lessons: Bend "Reed Market and 15th: third exit", "Colorado Avenue: two roundabouts"
+  (lesson and assessment), Milton Keynes "Childs Way: keep left through two roundabouts".
+- `tests/lesson_test.gd` is the Phase 6 acceptance: a scripted clean lap through the two
+  Colorado roundabouts scores 100 and passes; a 27 mph unsignalled lap is docked for speed
+  and signal at both and fails.
+- Found by the lesson test, both pre-existing: the roundabout yield check assigned a JSON
+  node position (an Array) to a Vector3, which threw and aborted the whole roundabout check
+  before the entry-speed test (so "too fast into the roundabout" never fired once traffic
+  was on); and the Navigator never reset its arrival timer when a destination was cleared,
+  so a second arrival in a session went unannounced and it wandered off to a random
+  destination.

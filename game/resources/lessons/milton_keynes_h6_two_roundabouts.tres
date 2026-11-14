@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LessonSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/rules/lesson_spec.gd" id="1_lesson"]
+
+[resource]
+script = ExtResource("1_lesson")
+id = "milton_keynes_h6_two_roundabouts"
+title = "Childs Way: keep left through two roundabouts"
+city = "milton_keynes"
+mode = "lesson"
+start_position = Vector3(46.3, -17.9, 582.0)
+start_name = "H6 Childs Way, west of Saxon Gate"
+destination_position = Vector3(1199.2, -13.8, -281.3)
+destination_name = "H6 Childs Way, past Marlborough Street"
+traffic_density_index = 1
+intro = "You are in England now: keep to the left. Drive east along Childs Way through the Saxon Street and Marlborough Street roundabouts. They go clockwise here. Give way to traffic from your {far_side} and signal {side} before you leave each one."

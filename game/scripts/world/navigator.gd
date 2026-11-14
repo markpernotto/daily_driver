@@ -45,6 +45,7 @@ var _rng := RandomNumberGenerator.new()
 
 ## Drop the route and destination: just driving around, no prompts.
 func clear_destination() -> void:
+	_arrived_timer = 0.0
 	destination_name = ""
 	destination_pos = Vector3.ZERO
 	instruction = ""
@@ -131,6 +132,7 @@ func matching_streets(text: String, limit: int = 8) -> PackedStringArray:
 
 
 func _route_to(pos: Vector3) -> bool:
+	_arrived_timer = 0.0
 	var a := graph.nearest_node(car.global_position)
 	var b := graph.nearest_node(pos)
 	route_ids = graph.route(a, b)

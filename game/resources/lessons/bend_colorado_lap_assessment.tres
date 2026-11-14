@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LessonSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/rules/lesson_spec.gd" id="1_lesson"]
+
+[resource]
+script = ExtResource("1_lesson")
+id = "bend_colorado_lap_assessment"
+title = "Colorado Avenue: two roundabouts (assessment)"
+city = "bend"
+mode = "assessment"
+start_position = Vector3(-441.9, -2.6, 936.9)
+start_name = "Southwest Colorado Avenue, east of the bridge"
+destination_position = Vector3(-1031.4, 18.3, 1731.0)
+destination_name = "Southwest Colorado Avenue, past Columbia Street"
+traffic_density_index = 2
+intro = "Assessment. Follow Colorado Avenue west through the two roundabouts to the finish. No coaching this time; you will get your score at the end."
+pass_score = 85

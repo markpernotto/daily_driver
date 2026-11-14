@@ -7,6 +7,7 @@ extends RefCounted
 ## under res://world/tiles that hold a tiles.json.
 
 const VEHICLES_DIR := "res://resources/vehicles"
+const LESSONS_DIR := "res://resources/lessons"
 const TILES_DIR := "res://world/tiles"
 
 static var vehicle: CarSpec = null
@@ -24,6 +25,8 @@ static var has_resume: bool = false
 static var start_request: String = ""
 ## Chosen on the map in the main menu: start on the road nearest this point.
 static var start_position: Vector3 = Vector3.INF
+## A LessonSpec resource path to run when the drive scene opens ("" = free drive).
+static var lesson_path: String = ""
 
 
 ## Scan disk once and pick defaults (sedan, first city) when nothing is chosen yet.
@@ -101,6 +104,36 @@ static func city_name() -> String:
 		return "(no city tiles, run the pipeline)"
 	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 	return str(meta.get("city", {}).get("name", city))
+
+
+## Lesson resource paths for a city, in file order.
+static func lesson_paths(city_id: String) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var dir := DirAccess.open(LESSONS_DIR)
+	if dir == null:
+		return out
+	var files := dir.get_files()
+	files.sort()
+	for f in files:
+		var name := f.trim_suffix(".remap")
+		if not name.ends_with(".tres"):
+			continue
+		var res := load(LESSONS_DIR + "/" + name)
+		if res is LessonSpec and (res as LessonSpec).city == city_id:
+			out.append(LESSONS_DIR + "/" + name)
+	return out
+
+
+## "1  Reed Market and 15th: third exit (lesson)" per line, for menus.
+static func lesson_menu_text(city_id: String) -> String:
+	var paths := lesson_paths(city_id)
+	if paths.is_empty():
+		return "No lessons for this city yet."
+	var lines := PackedStringArray()
+	for i in paths.size():
+		var spec := load(paths[i]) as LessonSpec
+		lines.append("  %d  %s (%s)" % [i + 1, spec.title, spec.mode])
+	return "\n".join(lines)
 
 
 static func _list_vehicles() -> PackedStringArray:

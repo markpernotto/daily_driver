@@ -121,6 +121,7 @@ func show_menu(summary: String) -> void:
 		+ "  F    Free drive: no destination, no directions\n" \
 		+ "  T/Y/H  Traffic density / driver skill / solid or ghost: " + _traffic_line() + "\n" \
 		+ "  G    Start somewhere else: pick a spot on the map and the car moves there\n" \
+		+ "  L    Lessons: coached drives and scored runs in this city\n" \
 		+ "  1-5  Change vehicle, stay here: " + Session.vehicle_menu_line() + "\n" \
 		+ "  C    Switch camera\n" \
 		+ "  R    Put me back on the road\n" \

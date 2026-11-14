@@ -26,6 +26,8 @@ var _rules: RulesEngine
 var _pause: PauseMenu
 var _signals: TrafficSignals
 var _traffic: TrafficManager
+var _lesson: Lesson
+var _lesson_pick := false
 
 
 func _ready() -> void:
@@ -94,10 +96,44 @@ func _ready() -> void:
 	print("rules: logging to %s" % _rules.log.path)
 	_car.reset_requested.connect(func() -> void:
 		_car.reset_to(_world.nearest_road_transform(_car.global_position)))
+	if Session.lesson_path != "":
+		_start_lesson(Session.lesson_path)
 	# Let the first tiles load before physics drops the car.
 	_car.freeze = true
 	await get_tree().create_timer(0.5).timeout
 	_car.freeze = false
+
+
+## Run a LessonSpec resource; the car moves to its start and the route is set.
+func _start_lesson(path: String) -> bool:
+	var spec := load(path) as LessonSpec
+	if spec == null or spec.city != _world.city:
+		_hud.call("toast", "That lesson is for another city")
+		return false
+	_end_lesson()
+	_lesson = Lesson.new()
+	_lesson.name = "Lesson"
+	add_child(_lesson)
+	if not _lesson.start(spec, _world, _car, _nav, _rules, _voice, _traffic):
+		_hud.call("toast", "Could not set up the lesson (no road or route)")
+		_lesson.queue_free()
+		_lesson = null
+		return false
+	_refresh_traffic_label()
+	_hud.call("toast", "%s: %s" % ["Lesson" if spec.mode == "lesson" else "Assessment", spec.title])
+	_lesson.finished.connect(func(_report: Dictionary) -> void:
+		_hud.set("lesson_report", _lesson.report_text()))
+	return true
+
+
+func _end_lesson() -> void:
+	if _lesson != null:
+		_lesson.abort()
+		_lesson.queue_free()
+		_lesson = null
+	_hud.set("lesson_text", "")
+	_hud.set("lesson_report", "")
+	Session.lesson_path = ""
 
 
 func _physics_process(_delta: float) -> void:
@@ -132,6 +168,8 @@ func _physics_process(_delta: float) -> void:
 		_hud.set("instruction", _nav.instruction)
 		_hud.set("destination", _nav.destination_name)
 		_hud.set("remaining_m", _nav.remaining_m)
+		if _lesson != null:
+			_hud.set("lesson_text", _lesson.status_text())
 
 
 func _watch_stuck(delta: float) -> void:
@@ -221,24 +259,40 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pause.show_menu(_session_summary())
 			_open_map("start")
 		elif key == KEY_F:
+			_end_lesson()
 			_nav.clear_destination()
 			_hud.call("toast", "Free drive")
 
 
 ## Keys from the pause menu. Runs while the tree is paused (signals are not paused).
 func _on_pause_key(key: int) -> void:
+	if _lesson_pick:
+		_lesson_pick = false
+		if key >= KEY_1 and key <= KEY_9:
+			var paths := Session.lesson_paths(_world.city)
+			var i := key - KEY_1
+			if i < paths.size():
+				_pause.hide_menu()
+				_start_lesson(paths[i])
+			return
+		if key != KEY_ESCAPE and key != KEY_BACKSPACE:
+			return
 	match key:
 		KEY_BACKSPACE:
 			_pause.show_menu(_session_summary())
 		KEY_ESCAPE:
 			_car.input.clear_edges()
 			_pause.hide_menu()
+		KEY_L:
+			_lesson_pick = true
+			_pause.show_menu("LESSONS (press the number; Esc or Backspace to go back):\n" + Session.lesson_menu_text(_world.city))
 		KEY_N:
 			_open_map("destination")
 		KEY_X:
 			_nav.pick_destination()
 			_pause.hide_menu()
 		KEY_F:
+			_end_lesson()
 			_nav.clear_destination()
 			_hud.call("toast", "Free drive")
 			_pause.hide_menu()
@@ -275,6 +329,7 @@ func _on_pause_key(key: int) -> void:
 			_car.reset_to(_world.nearest_road_transform(_car.global_position))
 			_pause.hide_menu()
 		KEY_M:
+			Session.lesson_path = ""
 			_pause.hide_menu()
 			get_tree().change_scene_to_file("res://scenes/menu.tscn")
 		KEY_Q:

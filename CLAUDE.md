@@ -101,6 +101,14 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   `user://sessions/<stamp>_<city>.jsonl` via `InfractionLog`. Stop/yield applicability for
   undirected signs on shared nodes: the sign belongs to the lowest-class street at the node.
   `tests/rules_test.gd -- --city bend` is the acceptance check.
+- Lessons (Phase 6): `LessonSpec` resources in `resources/lessons/*.tres` (start point,
+  destination, intro and coaching text with {side}/{far_side} tokens, deductions, pass
+  mark, mode lesson|assessment); `scripts/rules/lesson.gd` places the car with
+  `TileWorld.nearest_edge_toward`, routes through the Navigator, counts roundabouts on the
+  route, deducts per `RulesEngine.infraction`, and writes `lesson_result` to the session
+  log plus `user://sessions/<stamp>_lesson_<id>.json`. `Session.lesson_path` selects one
+  (main menu L, pause menu L). `tests/lesson_test.gd -- --city bend` is the acceptance
+  check: a scripted clean lap scores 100, a fast unsignalled lap fails.
 - Spoken prompts: `VoiceGuide` wraps `DisplayServer.tts_*` (project setting
   `audio/general/text_to_speech=true`); headless runs have no TTS and warn, that's fine.
 - Navigation: `RoadGraph` (A* over tiles.json nodes, oneway-directed) and `Navigator`
@@ -118,9 +126,10 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   in game/addons. Export: `Godot --headless --path game --export-debug Quest export/x.apk`.
 - Coordinate system: WGS84 → UTM 10N (EPSG:32610). Godot: UTM east → +X, UTM north → −Z,
   elevation → +Y. Origin and base elevation in `pipeline/config.yaml`.
-- Mark makes every commit himself (since 2026-11-14). Claude never runs `git commit`; it names
-  commit points and offers paste-ready `git add` + `git commit -m` lines, one per working
-  step. Each phase ends with a note in `CHANGELOG.md`.
+- Mark makes every commit and push himself (since 2026-11-14). Claude never runs `git add`,
+  `git commit` or `git push`; it names commit points and offers paste-ready add, commit and
+  push lines, one per working step. Remote: github.com/markpernotto/daily_driver (private,
+  SSH). Each phase ends with a note in `CHANGELOG.md`.
 
 ## Relay protocol (summary; full detail in `docs/relay-protocol.md`)
 - UDP, little-endian. Relay beacons on broadcast port 47800 at 1 Hz; the Quest replies HELLO;
