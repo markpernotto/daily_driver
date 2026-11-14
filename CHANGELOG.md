@@ -261,3 +261,22 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
 - Known, not fixed: two cars from opposite approaches on the same green can meet when one
   turns left across the other (no protected-left logic yet). Shows up as a rare overlap in
   `traffic_test.gd`.
+
+## New cities: Manhattan and Milton Keynes; left-hand traffic (2026-11-14)
+
+- Mark now makes every commit himself; Claude names commit points.
+- Manhattan (`cities/manhattan.yaml`, Battery to 125th St, NYC 25 mph default). The whole
+  bbox timed every Overpass mirror out, so `fetch_elements` now splits a failing box into
+  quadrants (twice at most) and merges elements by id; mirrors get a second round after
+  30 s.
+- Milton Keynes, England (`cities/milton_keynes.yaml`): `drive_side: left`, `units: uk`
+  (yards, miles, mph). Elevation from the Environment Agency LIDAR Composite DTM (1 m,
+  OGL v3) through the Defra WCS: 4 km chunks at half scale, one at a time with a pause,
+  doubling backoff on 429. New `sources.dem_wcs` and `dem_attribution` config.
+- Driving side is data: `TileWorld.side_sign()` mirrors traffic lane offsets, the signal
+  masts and the roundabout exit-signal check. New rule `wrong_side` (two-way road, more
+  than `wrong_side_offset_m` onto the oncoming half for `wrong_side_sustain_s` above
+  `wrong_side_min_mph`), fine 265, spoken. Units gained a `uk` mode.
+- `traffic_test.gd -- --city <id>` now also asserts every car on a two-way road is on the
+  city's side of the centre line (judged against the car's own edge when aligned with it).
+  Milton Keynes: 0 wrong-side samples, 0 red crossings, cut-in stop from a 60 mph road.

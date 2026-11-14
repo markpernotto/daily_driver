@@ -207,7 +207,9 @@ func _build_heads(nid: int) -> void:
 		if dir.length_squared() < 0.01:
 			continue
 		dir = dir.normalized()
-		var right := Vector3(-dir.z, 0.0, dir.x)  # right of travel for -Z forward frames
+		# Kerb side of travel (right of travel for -Z forward frames, mirrored where
+		# traffic keeps left), so the mast stands on the far kerb corner.
+		var right := Vector3(-dir.z, 0.0, dir.x) * world.side_sign()
 		var half: float = a["width"] * 0.5
 		var oneway := int(_edges[a["edge"]].get("oneway", 0)) != 0
 		# Mast arm: pole on the far-right corner, arm out over the approach lanes, head

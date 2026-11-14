@@ -1,3 +1,5 @@
+import pytest
+
 from pipeline.fetch_osm import parse_overpass
 
 SAMPLE = {
@@ -56,3 +58,16 @@ def test_skeleton_copy_keeps_tags():
 def test_overrides_apply():
     data = parse_overpass(SAMPLE, ["residential", "primary"], {"10": {"maxspeed": "20 mph"}})
     assert data.ways[0].tags["maxspeed"] == "20 mph"
+
+
+def test_bbox_quadrants_cover_the_box():
+    from pipeline.config import BBox
+
+    b = BBox(40.7, -74.02, 40.82, -73.93)
+    qs = b.quadrants()
+    assert len(qs) == 4
+    assert min(q.south for q in qs) == b.south and max(q.north for q in qs) == b.north
+    assert min(q.west for q in qs) == b.west and max(q.east for q in qs) == b.east
+    assert sum((q.north - q.south) * (q.east - q.west) for q in qs) == pytest.approx(
+        (b.north - b.south) * (b.east - b.west)
+    )

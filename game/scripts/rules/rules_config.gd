@@ -31,6 +31,11 @@ extends Resource
 @export var turn_signal_window_s: float = 4.0
 ## Travelling against a one-way edge for longer than this is wrong-way driving.
 @export var wrong_way_sustain_s: float = 1.5
+## Wrong side of a two-way road: this far past the centre line onto the oncoming half, for
+## this long, above this speed (crossing the centre to turn or pass is not a stretch).
+@export var wrong_side_offset_m: float = 1.0
+@export var wrong_side_sustain_s: float = 2.5
+@export var wrong_side_min_mph: float = 8.0
 
 @export_group("Fines")
 ## Approximate Oregon presumptive fines (ORS 153.019 classes), dollars, by rule. Speeding
@@ -38,10 +43,11 @@ extends Resource
 @export var fines: Dictionary = {
 	"stop_sign": 265, "yield": 265, "wrong_way": 265, "turn_restriction": 265, "red_light": 265,
 	"no_signal": 110, "roundabout_signal": 110, "roundabout_speed": 165, "yield_traffic": 265,
+	"wrong_side": 265,
 }
 @export var speeding_fine_tiers: Dictionary = {10: 115, 20: 165, 30: 265, 100: 440}
 ## Which rules are spoken aloud; everything else is a silent toast plus the log.
-@export var spoken_rules: Array[String] = ["stop_sign", "wrong_way", "turn_restriction", "red_light", "yield_traffic"]
+@export var spoken_rules: Array[String] = ["stop_sign", "wrong_way", "wrong_side", "turn_restriction", "red_light", "yield_traffic"]
 
 @export_group("Housekeeping")
 @export var tick_interval_s: float = 0.1

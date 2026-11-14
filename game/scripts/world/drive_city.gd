@@ -72,6 +72,7 @@ func _ready() -> void:
 	_nav.setup(_world, _car)
 	_pause.street_matcher = _nav.matching_streets
 	_hud.set("imperial", Units.imperial(_world))
+	_hud.set("units", Units.mode(_world))
 	_signals = TrafficSignals.new()
 	add_child(_signals)
 	_signals.setup(_world, _car, load("res://resources/signals.tres"))

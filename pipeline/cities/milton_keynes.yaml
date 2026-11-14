@@ -1,0 +1,61 @@
+# Milton Keynes, England. Merged over ../config.yaml. Traffic keeps LEFT; the grid roads
+# meet at roundabouts, which run clockwise here.
+city:
+  id: milton_keynes
+  name: Milton Keynes, England
+  default_spawn_street: Midsummer Boulevard
+  # "uk": distances in yards and miles, speeds in mph (UK signs are in mph).
+  units: uk
+  drive_side: left
+
+crs:
+  epsg: 32630            # UTM zone 30N
+
+origin:
+  lat: 52.0406           # Central Milton Keynes, Midsummer Boulevard
+  lon: -0.7594
+  base_elevation_m: null
+
+# The new-town grid from Stony Stratford and Wolverton in the north-west to Bletchley in
+# the south, WGS84 degrees.
+bbox:
+  south: 51.98
+  west: -0.84
+  north: 52.10
+  east: -0.68
+
+roads:
+  # UK national limits in mph when OSM has no maxspeed: 70 motorway and dual carriageway,
+  # 60 single carriageway, 30 in built-up areas (many estates are 20).
+  default_maxspeed_mph:
+    motorway: 70
+    trunk: 60
+    primary: 40
+    secondary: 30
+    tertiary: 30
+    residential: 30
+    unclassified: 30
+    service: 10
+    motorway_link: 40
+    trunk_link: 40
+    primary_link: 30
+    secondary_link: 30
+    tertiary_link: 30
+
+terrain:
+  spacing_m: 5.0
+  mosaic_res_m: 2.5
+
+sources:
+  # Environment Agency LIDAR Composite DTM (1 m, England), Open Government Licence v3, via
+  # the Defra Data Services Platform WCS. Fetched in 4 km chunks at half scale (2 m) with a
+  # pause between requests; the server throttles bursts.
+  dem_wcs:
+    url: https://environment.data.gov.uk/spatialdata/lidar-composite-digital-terrain-model-dtm-1m/wcs
+    coverage_id: 13787b9a-26a4-4775-8523-806d13af58fc__Lidar_Composite_Elevation_DTM_1m
+    epsg: 27700          # British National Grid; the WCS subsets are E(...) and N(...)
+    axes: [E, N]
+    chunk_m: 4000
+    scale_factor: 0.5
+    pause_s: 4
+  dem_attribution: "Environment Agency LIDAR Composite DTM 2022 (Open Government Licence v3)."

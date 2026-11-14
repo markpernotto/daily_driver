@@ -443,12 +443,15 @@ def write_tiles(
         )
     spawns = _spawn_points(graph)
     meta = {
-        "attribution": "© OpenStreetMap contributors (ODbL). Elevation: USGS 3DEP.",
+        "attribution": "© OpenStreetMap contributors (ODbL). Elevation: "
+        + str(cfg.raw["sources"].get("dem_attribution", "USGS 3DEP.")),
         "city": {
             "id": cfg.city_id,
             "name": cfg.city["name"],
             "default_spawn_street": cfg.city.get("default_spawn_street", ""),
             "units": cfg.city.get("units", "metric"),
+            # "right" or "left": which side of a two-way road traffic keeps to.
+            "drive_side": cfg.city.get("drive_side", "right"),
         },
         "origin": {
             "lat": cfg.origin_latlon[0],

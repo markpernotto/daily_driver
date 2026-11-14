@@ -22,7 +22,10 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
 ## Layout
 - `pipeline/` Python 3.12 (uv). OSM + DEM → tiled `.glb` + `tiles.json` into
   `game/world/tiles/<city>/`. Shared tunables in `config.yaml`; per-city CRS, origin, bbox,
-  state speed defaults and spawn street in `cities/<id>.yaml` (bend, shreveport).
+  state speed defaults, spawn street, `units` (imperial, uk = yards and mph, metric) and
+  `drive_side` (right or left) in `cities/<id>.yaml` (bend, shreveport, manhattan,
+  milton_keynes). Overpass queries that time out on a dense bbox are split into
+  quadrants and merged by id (`fetch_osm.fetch_elements`).
   Each tile glb has nodes `roads`, `markings_center`, `markings_lane`, `terrain` (a flat
   quad in `--flat` builds) with glb materials; `tiles.json` says `flat`. TileWorld skips
   collision on `markings*` and `canopy`. Scenery (`scenery.py`): buildings, trees, curbs
@@ -44,6 +47,10 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   2.4 GB, EPSG 6339 compound CRS stripped to horizontal) mosaicked at 2.5 m, mesh 5 m.
   1 m DEM and 1/9 arc-second products have no GeoTIFF coverage for Bend. Other cities
   default to 1/3 arc-second at 10 m. `--spacing` overrides the mesh for a Quest build.
+  Outside the US: `sources.dem_wcs` (per city) fetches an OGC WCS 2.0.1 coverage in
+  chunks with pauses and 429 backoff (`fetch_dem.fetch_wcs_and_mosaic`). Milton Keynes
+  uses the Environment Agency 1 m lidar DTM (England, OGL v3) at half scale, 4 km chunks;
+  the server throttles bursts. `dem_attribution` goes into tiles.json.
   `uv run pipeline --city <id> build [--flat]`.
 - `relay/` Python 3.12 (uv) + PySDL2. Reads wheel/pedals/shifter HID on the Mac, streams raw
   state over UDP at ≥250 Hz to the Quest. Dumb by design: no calibration here.
@@ -111,7 +118,9 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   in game/addons. Export: `Godot --headless --path game --export-debug Quest export/x.apk`.
 - Coordinate system: WGS84 → UTM 10N (EPSG:32610). Godot: UTM east → +X, UTM north → −Z,
   elevation → +Y. Origin and base elevation in `pipeline/config.yaml`.
-- Small commits per working step. Each phase ends with a note in `CHANGELOG.md`.
+- Mark makes every commit himself (since 2026-11-14). Claude never runs `git commit`; it names
+  commit points and offers paste-ready `git add` + `git commit -m` lines, one per working
+  step. Each phase ends with a note in `CHANGELOG.md`.
 
 ## Relay protocol (summary; full detail in `docs/relay-protocol.md`)
 - UDP, little-endian. Relay beacons on broadcast port 47800 at 1 Hz; the Quest replies HELLO;
@@ -123,8 +132,10 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
 ## Decisions already made (don't relitigate without asking Mark)
 - First person is the default view; vehicle classes (sedan, SUV, transit van, semi tractor,
   dump truck) are CarSpec data, each with its own eye height, mass, gearing and handling.
-- Cities are data: one `pipeline/cities/<id>.yaml` each. Bend and Shreveport exist; the game
-  and rules code never name a city.
+- Cities are data: one `pipeline/cities/<id>.yaml` each. Bend, Shreveport, Manhattan and
+  Milton Keynes exist; the game and rules code never name a city. Driving side comes from
+  `TileWorld.side_sign()` (traffic lane offsets, signal masts, roundabout exit signal, the
+  `wrong_side` rule); never assume right-hand traffic in code.
 - AI traffic is Phase 7, driven on the road graph with the same rules module as the player.
 - Rules enforcement is a goal; the sim is a teaching tool first (roundabouts, driver ed).
 - The relay stays dumb and forwards all raw inputs; the game binds only the ~4 axes, ~12 buttons

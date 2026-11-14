@@ -28,6 +28,17 @@ class BBox:
     north: float
     east: float
 
+    def quadrants(self) -> list[BBox]:
+        """The four equal sub-boxes, for splitting an Overpass query the server times out on."""
+        mid_lat = (self.south + self.north) / 2.0
+        mid_lon = (self.west + self.east) / 2.0
+        return [
+            BBox(self.south, self.west, mid_lat, mid_lon),
+            BBox(self.south, mid_lon, mid_lat, self.east),
+            BBox(mid_lat, self.west, self.north, mid_lon),
+            BBox(mid_lat, mid_lon, self.north, self.east),
+        ]
+
     def as_overpass(self) -> str:
         return f"{self.south},{self.west},{self.north},{self.east}"
 

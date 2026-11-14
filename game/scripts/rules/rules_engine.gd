@@ -33,6 +33,7 @@ var _speeding_under_s := 0.0
 var _speeding_started := 0.0
 var fines_total := 0
 var _wrong_way_s := 0.0
+var _wrong_side_s := 0.0
 var _recent: Dictionary = {}  # rule@place → time
 var _heading_hist: Array = []  # [time, yaw]
 var _left_hist: Array = []   # times the left indicator was on
@@ -89,6 +90,7 @@ func _physics_process(delta: float) -> void:
 	_record_heading(now)
 	_check_speed(dt, mph, now, pos)
 	_check_wrong_way(dt, hit, mph, now, pos)
+	_check_side(dt, hit, mph, now, pos)
 	_check_stops(hit, mph, now, pos)
 	_check_roundabout(mph, now, pos)
 	_check_signals(mph, now, pos)
@@ -241,6 +243,24 @@ func _check_wrong_way(dt: float, hit: Dictionary, mph: float, now: float, pos: V
 		_wrong_way_s = 0.0
 
 
+## Two-way road, driving on the half that belongs to oncoming traffic (the left half in the
+## US, the right half in the UK) for a sustained stretch. The edge line is the road centre.
+func _check_side(dt: float, hit: Dictionary, mph: float, now: float, pos: Vector3) -> void:
+	if int(_edge.get("oneway", 0)) != 0 or absf(mph) < config.wrong_side_min_mph or float(hit["distance"]) > float(_edge.get("width_m", 8.0)):
+		_wrong_side_s = 0.0
+		return
+	var dir: Vector3 = hit["dir"]
+	var kerb := dir.cross(Vector3.UP) * float(_edge_dir) * world.side_sign()  # my side of the centre
+	var offset := (pos - (hit["point"] as Vector3)).dot(kerb)
+	if offset < -config.wrong_side_offset_m:
+		_wrong_side_s += dt
+		if _wrong_side_s >= config.wrong_side_sustain_s:
+			_emit("wrong_side", "major", "WRONG SIDE OF THE ROAD", {"offset_m": snappedf(-offset, 0.1), "sustain_s": config.wrong_side_sustain_s}, now, pos)
+			_wrong_side_s = 0.0
+	else:
+		_wrong_side_s = 0.0
+
+
 ## Stop signs and yields: watch the approach window before each control node on the current
 ## edge and judge the minimum speed once the car is past it.
 func _check_stops(hit: Dictionary, mph: float, now: float, pos: Vector3) -> void:
@@ -357,8 +377,10 @@ func _check_roundabout(mph: float, now: float, pos: Vector3) -> void:
 				{"entry_mph": config.roundabout_entry_mph}, now, pos)
 	elif not rb and _in_roundabout:
 		_in_roundabout = false
-		if not _signalled(_right_hist, now, config.exit_signal_window_s):
-			_emit("roundabout_signal", "minor", "NO RIGHT SIGNAL LEAVING THE ROUNDABOUT",
+		var keep_right := world.side_sign() > 0.0
+		var exit_hist := _right_hist if keep_right else _left_hist
+		if not _signalled(exit_hist, now, config.exit_signal_window_s):
+			_emit("roundabout_signal", "minor", "NO %s SIGNAL LEAVING THE ROUNDABOUT" % ("RIGHT" if keep_right else "LEFT"),
 				{"window_s": config.exit_signal_window_s}, now, pos)
 
 

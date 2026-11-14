@@ -34,7 +34,7 @@ var _route_pts: PackedVector3Array = PackedVector3Array()
 var _cum: PackedFloat32Array = PackedFloat32Array()  # cumulative distance per route point
 var _maneuvers: Array = []  # [point index, text]
 var _announced: Dictionary = {}  # maneuver index → stage spoken (1 far, 2 near)
-var _imperial: bool = false
+var _units: String = "metric"
 var places: Places
 var _timer := 0.0
 var _arrived_timer := 0.0
@@ -69,7 +69,7 @@ func setup(tile_world: TileWorld, vehicle: Node3D) -> void:
 	world = tile_world
 	car = vehicle
 	graph = RoadGraph.new(world.meta.get("graph", {}))
-	_imperial = Units.imperial(world)
+	_units = Units.mode(world)
 	places = Places.new(world)
 	_route_mesh = MeshInstance3D.new()
 	_route_mesh.layers = 1 << (MiniMap.MARKER_LAYER - 1)
@@ -100,7 +100,7 @@ func pick_destination() -> void:
 			destination_pos = pos
 			_draw_destination()
 			destination_changed.emit(destination_name)
-			announce.emit("New destination: %s, %s away" % [destination_name, Units.spoken(_cum[_cum.size() - 1], _imperial)])
+			announce.emit("New destination: %s, %s away" % [destination_name, Units.spoken(_cum[_cum.size() - 1], _units)])
 			return
 	instruction = "No reachable destination found"
 
@@ -121,7 +121,7 @@ func set_destination_position(pos: Vector3, name: String) -> bool:
 	destination_pos = pos
 	_draw_destination()
 	destination_changed.emit(destination_name)
-	announce.emit("New destination: %s, %s away" % [destination_name, Units.spoken(_cum[_cum.size() - 1], _imperial)])
+	announce.emit("New destination: %s, %s away" % [destination_name, Units.spoken(_cum[_cum.size() - 1], _units)])
 	return true
 
 
@@ -233,7 +233,7 @@ func _process(delta: float) -> void:
 			var stage: int = _announced.get(mi, 0)
 			if stage < 1 and dist <= announce_far_m:
 				_announced[mi] = 1
-				announce.emit("In %s, %s" % [Units.spoken(dist, _imperial), text])
+				announce.emit("In %s, %s" % [Units.spoken(dist, _units), text])
 			elif stage < 2 and announce_near_m > 0.0 and dist <= announce_near_m:
 				_announced[mi] = 2
 				announce.emit(text)
@@ -242,7 +242,7 @@ func _process(delta: float) -> void:
 
 
 func _fmt(d: float) -> String:
-	return Units.distance(d, _imperial)
+	return Units.distance(d, _units)
 
 
 func _draw_route() -> void:

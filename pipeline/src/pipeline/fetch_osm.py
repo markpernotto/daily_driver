@@ -12,7 +12,7 @@ from pathlib import Path
 
 import requests
 
-from pipeline.config import Config
+from pipeline.config import BBox, Config
 from pipeline.roads import Way
 
 
@@ -45,10 +45,10 @@ class OsmData:
         return [n for n in self.nodes.values() if n.tags.get("highway") in control_tags]
 
 
-def build_query(cfg: Config) -> str:
+def build_query(cfg: Config, box: BBox | None = None) -> str:
     classes = "|".join(cfg.drivable_classes)
     controls = "|".join(cfg.control_node_tags)
-    bbox = cfg.bbox.as_overpass()
+    bbox = (box or cfg.bbox).as_overpass()
     return f"""
 [out:json][timeout:180];
 (
@@ -63,36 +63,67 @@ out skel qt;
 
 
 def fetch_overpass(cfg: Config, force: bool = False) -> dict:
-    query = build_query(cfg)
+    return fetch_elements(cfg, lambda box: build_query(cfg, box), "overpass", force)
+
+
+def fetch_elements(cfg: Config, build, cache_prefix: str, force: bool = False) -> dict:
+    """Run `build(bbox)` against Overpass for the city bbox, cached by query hash under
+    raw_dir. When every mirror fails on the whole box (dense cities such as Manhattan time
+    the servers out) the box is split into quadrants, twice if need be, and the element
+    lists merged by id."""
+    query = build(cfg.bbox)
     raw_dir = cfg.path("raw_dir")
     raw_dir.mkdir(parents=True, exist_ok=True)
     key = hashlib.sha1(query.encode()).hexdigest()[:12]
-    cache = raw_dir / f"overpass_{key}.json"
+    cache = raw_dir / f"{cache_prefix}_{key}.json"
     if cache.exists() and not force:
         return json.loads(cache.read_text())
-    resp = overpass_post(cfg, query)
-    cache.write_text(resp.text)
-    return resp.json()
+    payload = _fetch_split(cfg, build, cfg.bbox, 0, 2)
+    cache.write_text(json.dumps(payload))
+    return payload
 
 
-def overpass_post(cfg: Config, query: str, timeout: int = 600) -> requests.Response:
-    """POST to the configured Overpass server, falling back through the mirrors on 5xx."""
+def _fetch_split(cfg: Config, build, box: BBox, depth: int, max_depth: int) -> dict:
+    try:
+        return overpass_post(cfg, build(box)).json()
+    except RuntimeError:
+        if depth >= max_depth:
+            raise
+        print(f"overpass: splitting {box.as_overpass()} into quadrants")
+        elements: dict[tuple[str, int], dict] = {}
+        for q in box.quadrants():
+            for el in _fetch_split(cfg, build, q, depth + 1, max_depth).get("elements", []):
+                elements[(el["type"], int(el["id"]))] = el
+        return {"elements": list(elements.values())}
+
+
+def overpass_post(
+    cfg: Config, query: str, timeout: int = 600, rounds: int = 2
+) -> requests.Response:
+    """POST to the configured Overpass server, falling back through the mirrors on 5xx and
+    trying the whole list again after a pause before giving up."""
+    import time
+
     src = cfg.raw["sources"]
     headers = {"User-Agent": src["user_agent"]}
     urls = [src["overpass_url"], *src.get("overpass_fallback_urls", [])]
     last: Exception | None = None
-    for url in urls:
-        try:
-            resp = requests.post(url, data={"data": query}, headers=headers, timeout=timeout)
-            if resp.status_code >= 500:
-                print(f"overpass: {url} returned {resp.status_code}, trying the next mirror")
-                last = requests.HTTPError(f"{resp.status_code} from {url}", response=resp)
-                continue
-            resp.raise_for_status()
-            return resp
-        except requests.RequestException as exc:  # timeouts, connection errors
-            print(f"overpass: {url} failed ({exc.__class__.__name__}), trying the next mirror")
-            last = exc
+    for attempt in range(rounds):
+        if attempt:
+            print("overpass: every mirror failed, waiting 30 s before another round")
+            time.sleep(30.0)
+        for url in urls:
+            try:
+                resp = requests.post(url, data={"data": query}, headers=headers, timeout=timeout)
+                if resp.status_code >= 500:
+                    print(f"overpass: {url} returned {resp.status_code}, trying the next mirror")
+                    last = requests.HTTPError(f"{resp.status_code} from {url}", response=resp)
+                    continue
+                resp.raise_for_status()
+                return resp
+            except requests.RequestException as exc:  # timeouts, connection errors
+                print(f"overpass: {url} failed ({exc.__class__.__name__}), trying the next mirror")
+                last = exc
     raise RuntimeError(f"all Overpass servers failed: {last}")
 
 

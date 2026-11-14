@@ -139,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
             float(tc.get("bridge_deck_m", 1.0)),
             float(tc.get("underpass_clearance_m", 4.6))
             - float(cfg.roads.get("graph_height_tol_m", 0.3))
-            - 0.1,
+            - 0.2,
         )
         return 1 if low else 0
     return 1

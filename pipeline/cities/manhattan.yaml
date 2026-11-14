@@ -1,0 +1,40 @@
+# Manhattan, New York. Merged over ../config.yaml.
+city:
+  id: manhattan
+  name: Manhattan, New York
+  default_spawn_street: 5th Avenue
+  units: imperial
+
+crs:
+  epsg: 32618            # UTM zone 18N
+
+origin:
+  lat: 40.758            # Times Square
+  lon: -73.9855
+  base_elevation_m: null
+
+# Battery Park to about 125th Street. The rectangle also catches the Jersey City and
+# Hoboken waterfront and the Brooklyn and Queens shore across the East River.
+bbox:
+  south: 40.700
+  west: -74.020
+  north: 40.820
+  east: -73.930
+
+roads:
+  # New York City default is 25 mph (Local Law 2014/054) unless posted; parkways and the
+  # FDR are posted 40 to 50. In mph, used when OSM has no maxspeed.
+  default_maxspeed_mph:
+    motorway: 50
+    trunk: 40
+    primary: 30
+    secondary: 25
+    tertiary: 25
+    residential: 25
+    unclassified: 25
+    service: 15
+    motorway_link: 30
+    trunk_link: 30
+    primary_link: 25
+    secondary_link: 25
+    tertiary_link: 25

@@ -7,7 +7,9 @@ real steering wheel, pedals and shifter. The goal is a practice tool for new dri
 driver education: the sim knows the speed limits, stop signs, one-way streets and
 roundabout rules and will coach you on them.
 
-Any city with a map can be added. Shreveport, Louisiana is the second one.
+Any city with a map can be added. Shreveport, Louisiana, Manhattan and Milton Keynes,
+England are the others. Milton Keynes drives on the left: the other cars keep left, its
+roundabouts run clockwise, and the sim tells you off for drifting onto the right-hand half.
 
 A Facet Build, LLC project.
 
@@ -62,7 +64,7 @@ tiles. After that it starts in a few seconds.
 ## What's done and what's next
 
 Built and working: the map pipeline, real elevation, buildings, trees, curbs and lane
-paint for Bend and Shreveport; five vehicle classes with their own size, seat height,
+paint for Bend, Shreveport, Manhattan and Milton Keynes; five vehicle classes with their own size, seat height,
 weight and gearing; wheel, pedal and shifter input over the Mac relay; turn-by-turn
 navigation with voice; traffic lights; rules enforcement with fines and a session log;
 other cars that obey the same rules, in four density and skill presets.
@@ -93,8 +95,10 @@ uv run pipeline --city bend build --flat   # roads on a flat plane
 ```
 
 Each city is one file in `pipeline/cities/`: its map projection, center, bounding box,
-state speed-limit defaults, spawn street, units and terrain detail. Copy `bend.yaml`,
-change those, and run the build. Map data is cached under `data/raw/`; generated tiles
+speed-limit defaults, spawn street, units, driving side and terrain detail. Copy
+`bend.yaml`, change those, and run the build. Roads come from OpenStreetMap anywhere in
+the world; elevation comes from the USGS in the US and from a WCS elevation service
+elsewhere (`milton_keynes.yaml` shows the Environment Agency lidar for England). Map data is cached under `data/raw/`; generated tiles
 land in `game/world/tiles/<city>/` and are not committed.
 
 Terrain detail is two numbers in the city file: which USGS elevation product to fetch

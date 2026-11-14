@@ -334,7 +334,7 @@ func _rebuild_lane_points(car: TrafficCar) -> void:
 		var offset := 0.0
 		if ei >= 0 and int(_edges[ei].get("oneway", 0)) == 0:
 			offset = float(_edges[ei].get("width_m", 8.0)) * 0.25
-		var right := dir.cross(UP)
+		var right := dir.cross(UP) * world.side_sign()  # the kerb side of travel
 		var np: Vector3 = graph.nodes[car.path[i]]
 		car.path_pts[i] = np + right * offset
 

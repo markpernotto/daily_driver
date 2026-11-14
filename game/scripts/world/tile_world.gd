@@ -113,6 +113,11 @@ func _nearest_on_edge(e: Dictionary, from: Vector3) -> Dictionary:
 	return {"edge": e, "point": best_q, "dir": best_dir, "distance": sqrt(best_d)}
 
 
+## +1.0 where traffic keeps right, -1.0 where it keeps left (tiles.json city.drive_side).
+func side_sign() -> float:
+	return -1.0 if str(meta.get("city", {}).get("drive_side", "right")) == "left" else 1.0
+
+
 ## "Wall Street · 25 mph" for the road nearest a position; "" off the network.
 func road_label(from: Vector3) -> String:
 	var hit := nearest_edge(from)

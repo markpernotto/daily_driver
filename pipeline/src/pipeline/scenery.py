@@ -8,8 +8,6 @@ plain data plus a Heightfield for ground heights.
 
 from __future__ import annotations
 
-import hashlib
-import json
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -17,7 +15,7 @@ import shapely
 from shapely import STRtree
 from shapely.geometry import LineString, Polygon
 
-from pipeline.config import Config
+from pipeline.config import BBox, Config
 from pipeline.projection import LocalFrame
 from pipeline.roads import parse_length_m
 from pipeline.terrain import Heightfield
@@ -34,8 +32,8 @@ class Scenery:
     )  # number, street, lat, lon
 
 
-def build_query(cfg: Config) -> str:
-    bbox = cfg.bbox.as_overpass()
+def build_query(cfg: Config, box: BBox | None = None) -> str:
+    bbox = (box or cfg.bbox).as_overpass()
     return f"""
 [out:json][timeout:180];
 (
@@ -54,18 +52,9 @@ out skel qt;
 
 
 def fetch_scenery(cfg: Config, force: bool = False) -> dict:
-    query = build_query(cfg)
-    raw_dir = cfg.path("raw_dir")
-    raw_dir.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha1(query.encode()).hexdigest()[:12]
-    cache = raw_dir / f"overpass_scenery_{key}.json"
-    if cache.exists() and not force:
-        return json.loads(cache.read_text())
-    from pipeline.fetch_osm import overpass_post
+    from pipeline.fetch_osm import fetch_elements
 
-    resp = overpass_post(cfg, query)
-    cache.write_text(resp.text)
-    return resp.json()
+    return fetch_elements(cfg, lambda box: build_query(cfg, box), "overpass_scenery", force)
 
 
 def parse_scenery(payload: dict) -> Scenery:

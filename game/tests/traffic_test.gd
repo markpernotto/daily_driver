@@ -39,6 +39,7 @@ func _initialize() -> void:
 		start_pos[c.id] = c.global_position
 	var red_crossings := 0
 	var off_road := 0
+	var wrong_side := 0
 	var too_close := 0
 	var max_over := 0.0
 	var last_line: Dictionary = {}  # car id → last signed distance to the next stop line
@@ -70,6 +71,17 @@ func _initialize() -> void:
 			var hit := tw.nearest_edge(c.global_position)
 			if not hit.is_empty() and float(hit["distance"]) > float(hit["edge"]["width_m"]) * 0.5 + 1.0:
 				off_road += 1
+			# On a two-way road the car must be on the city's side of the centre line.
+			# Only judged against the car's own edge, well aligned with it, so a nearby
+			# cross street at a junction cannot be mistaken for the car's centre line.
+			var own := not hit.is_empty() and int(hit["edge"]["id"]) == int(traffic._edges[c.edge_index]["id"])
+			if own and int(hit["edge"].get("oneway", 0)) == 0 and c.speed > 1.0 and absf((hit["dir"] as Vector3).dot(c.heading)) > 0.95:
+				var kerb: Vector3 = (hit["dir"] as Vector3).cross(Vector3.UP)
+				if (hit["dir"] as Vector3).dot(c.heading) < 0.0:
+					kerb = -kerb
+				kerb *= tw.side_sign()
+				if (c.global_position - (hit["point"] as Vector3)).dot(kerb) < -0.3:
+					wrong_side += 1
 			var limit := float(tw.meta["graph"]["edges"][c.edge_index].get("maxspeed_mps", 11.0))
 			max_over = maxf(max_over, c.speed - limit * c.speed_factor)
 			for o in traffic.cars:
@@ -82,6 +94,8 @@ func _initialize() -> void:
 	print("after 25 s: %d cars, %d of the originals moved > 20 m, off-road samples %d, red crossings %d, overlap samples %d, max over own target %.1f m/s" % [traffic.cars.size(), n_moved, off_road, red_crossings, too_close, max_over])
 	_check(n_moved >= 3, "cars drive")
 	_check(off_road == 0, "cars stay on the road")
+	print("  wrong-side samples: %d (city drives on the %s)" % [wrong_side, "left" if tw.side_sign() < 0.0 else "right"])
+	_check(wrong_side == 0, "cars keep to the city's side of the road")
 	_check(red_crossings == 0, "careful drivers stop for red")
 	_check(too_close == 0, "cars do not overlap")
 	# A car entering a slower road sheds speed at its braking rate, so a brief overshoot
@@ -106,7 +120,7 @@ func _initialize() -> void:
 		car.input.throttle = 0.0
 		car.input.brake = 1.0
 		var closest := INF
-		for i in 90 * 4:
+		for i in 90 * 8:  # a 60 mph grid road needs longer to come to rest than a 25 mph street
 			await physics_frame
 			closest = minf(closest, victim.global_position.distance_to(car.global_position))
 		print("cut-in: car behind now at %.1f m/s, closest approach %.1f m" % [victim.speed, closest])
