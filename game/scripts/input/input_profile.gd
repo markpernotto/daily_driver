@@ -4,6 +4,10 @@ extends RefCounted
 ## Devices are keyed "vendor:product" in hex, never by device index.
 
 const PATH := "user://input_profile.json"
+## A profile packed into the build (tools/quest.sh copies the Mac's in before exporting):
+## used when this device has none of its own, so the Quest drives with the wheel calibrated
+## on the Mac. Calibrating on the device writes PATH and takes over.
+const BUNDLED_PATH := "res://input_profile.json"
 const VERSION := 1
 const AXIS_NAMES: Array[String] = ["steering", "throttle", "brake", "clutch"]
 const BUTTON_NAMES: Array[String] = [
@@ -24,6 +28,8 @@ static func device_key(vendor: int, product: int) -> String:
 
 static func load_from(path: String = PATH) -> InputProfile:
 	var p := InputProfile.new()
+	if path == PATH and not FileAccess.file_exists(path) and FileAccess.file_exists(BUNDLED_PATH):
+		path = BUNDLED_PATH
 	if not FileAccess.file_exists(path):
 		return p
 	var text := FileAccess.get_file_as_string(path)

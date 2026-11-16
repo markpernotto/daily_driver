@@ -13,6 +13,10 @@ signal profile_changed(profile: InputProfile)
 @export var keyboard_return_rate: float = 4.0
 ## When true nothing is read; steering/throttle/brake/clutch/gear are set by code (tests, replays).
 @export var scripted: bool = false
+## Arrow keys drive when no wheel is bound and live. Off on Android (the Quest has no
+## keyboard): there the dead-man brake must hold the car until the relay is heard, or an
+## automatic in Drive creeps off the road on its own.
+@export var keyboard_fallback: bool = not OS.has_feature("android")
 
 var profile: InputProfile = InputProfile.new()
 var sources: Array[InputSource] = []
@@ -77,14 +81,18 @@ func _physics_process(delta: float) -> void:
 		wheel_connected = true
 		using_keyboard = false
 		return
+	# The wheel counts as connected when the device that steers is live. Other bound devices
+	# (the shifter) are optional: unplugged, their buttons just read released, so a missing
+	# shifter never parks the car with the dead-man brake on.
+	var steering_dev := str((profile.axes.get("steering", {}) as Dictionary).get("device", ""))
 	var any_bound := false
 	var live := true
 	for key in profile.bound_device_keys():
 		var s := source_for(key)
-		if s == null or not s.is_live():
-			live = false
-		else:
+		if s != null and s.is_live():
 			any_bound = true
+		elif key == steering_dev or steering_dev == "":
+			live = false
 	wheel_connected = any_bound and live
 
 	if wheel_connected:
@@ -96,12 +104,21 @@ func _physics_process(delta: float) -> void:
 		for name in InputProfile.BUTTON_NAMES:
 			# Keyboard keys for the same actions stay live (Esc, R, V) so a flat-screen session
 			# is never stuck when a wheel button is unbound.
-			var kb := KB_ACTIONS.has("kb_" + name) and Input.is_action_pressed("kb_" + name)
+			var kb := KB_ACTIONS.has("kb_" + name) and (Input.is_action_pressed("kb_" + name) or Input.is_action_just_pressed("kb_" + name))
 			_update_button(name, _button(name) or kb)
 		using_keyboard = false
-	else:
+	elif keyboard_fallback:
 		_keyboard(delta)
 		using_keyboard = true
+	else:
+		steering = 0.0
+		throttle = 0.0
+		brake = 0.0
+		clutch = 0.0
+		gear = 0
+		using_keyboard = false
+		for name in InputProfile.BUTTON_NAMES:
+			_update_button(name, false)
 
 
 ## Forget this tick's presses. Call when something consumed one and the input node is

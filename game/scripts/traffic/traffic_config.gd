@@ -53,8 +53,14 @@ extends Resource
 ## Cars inside a roundabout within this distance upstream of an entry make an entering
 ## car wait.
 @export var roundabout_gap_m: float = 22.0
+## A car stopped inside the roundabout this close to an entry still blocks it; stopped
+## further round it is queued and ignored.
+@export var roundabout_block_m: float = 8.0
 ## Nobody enters a junction while another car from a different street holds it.
 @export var junction_claim_m: float = 10.0
+## A claim is dropped when its holder has sat still this long (queued, or waiting on the
+## car that waits on it), so junctions cannot gridlock.
+@export var junction_claim_timeout_s: float = 4.0
 @export var max_speed_mps: float = 24.0
 @export var car_length_m: float = 4.5
 @export var car_width_m: float = 1.85

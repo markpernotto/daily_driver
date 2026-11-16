@@ -39,7 +39,58 @@ Create two presets in Project → Export (they are saved to `game/export_presets
   needed. Godot caps joypads at 10 axes, so if a pedal axis is missing, run the relay locally
   and the input debug scene will show it on the relay side too.
 
-## 5. Phase 0 checklist
+## 5. Build, install and run in one command (Phase 4)
+```
+game/tools/quest.sh            build the apk, install it, start it, show its log
+game/tools/quest.sh build      export only (copies the Mac's wheel profile into the build)
+game/tools/quest.sh install    install the last apk and start it
+game/tools/quest.sh run        start the installed app and show its log
+game/tools/quest.sh log        show the log (Ctrl-C to stop); saved to game/export/quest_logs/
+game/tools/quest.sh fps        frame-rate summary of the newest saved log (average, lowest, samples under 72)
+game/tools/quest.sh sessions   copy the headset's drive records (rules, lessons, fps) to game/export/quest_sessions/
+game/tools/quest.sh awake      headset acts as if worn (bench tests with it on the desk)
+game/tools/quest.sh asleep     undo that
+```
+The headset boots straight into the selected city (Bend; the preset's exclude filter
+leaves the other cities out of the APK). The log prints `xr: N fps` every 10 s and the same samples go into the drive's session
+record on the headset as `xr_fps` events, so no screenshots are needed. If adb
+says `unauthorized`, put the headset on and accept the USB debugging prompt.
+
+Phase 4 check: 15 minutes of driving at 72 Hz or better, recenter from the wheel button,
+the HUD readable on the dash. The headset asks for 72 Hz (at 80 it averaged 74 fps and
+juddered); 90 Hz blanks the view on this Godot (each eye a single flat colour), so leave
+`target_refresh_rate` in `game/resources/xr.tres` at 72 or 80.
+
+In the headset the wheel's menu button (or the view button) opens the pause menu on the
+dash: the indicator buttons move the cursor, the horn chooses. From there you can start
+somewhere else, set a destination, change vehicle or city, and change the traffic.
+`game/tools/quest.sh mirror` shows the headset's view on the Mac (install scrcpy once with
+`brew install scrcpy`); `quest.sh shot` saves a screenshot.
+
+When something looks wrong in the headset:
+- `game/tools/quest.sh log` and read the `xr:` lines: every 10 s one says where the car
+  is, whether it is upright, how far the head sits from the driver eye (should be near
+  zero after a recenter), and what input the car is getting (`wheel`, `keyboard`, or
+  `no input` with the relay's own status in brackets).
+- `adb shell screencap -p /sdcard/x.png && adb pull /sdcard/x.png` shows both eyes
+  (`quest.sh shot` does the same and opens it).
+- A view that freezes and then goes blank for a moment is a stall (a frame that took far
+  too long), not the refresh rate: the log says `xr: stall N ms` and `quest.sh fps` counts
+  them. Tile loading was the cause until 2026-11-16.
+- The headset fell asleep and now every launch is blocked (`Launch is blocked because: a
+  Reprojected OS dialog is currently showing`): its lock screen is up. Put it on, or
+  `adb shell wm dismiss-keyguard` when it has no PIN.
+- Install fails with `INSTALL_FAILED_INSUFFICIENT_STORAGE`: the headset needs about 2 GB
+  free. `adb uninstall com.facetbuild.benddrive` first, or clear out a game.
+- The app starts but never appears (logcat says `Launch is blocked because: a Reprojected
+  OS dialog is currently showing`): a system dialog is up in the headset. Put it on and
+  dismiss it, or `adb shell input keyevent KEYCODE_ENTER` then `KEYCODE_BACK`.
+- "WHEEL DISCONNECTED" with the relay running: the headset missed the relay's beacon.
+  Its Wi-Fi address goes in `relay/config.toml` under `manual_peers`; restart the relay.
+- Bench testing with the headset on the desk: `quest.sh awake` keeps it rendering; the
+  app launches on its own once any dialog is gone.
+
+## 6. Phase 0 checklist
 1. Mac: open the project, press Play. Boot picks the input debug scene. Move every control.
    Record axis/button indices for the T248 and TH8A in `docs/hardware-notes.md`.
 2. Mac: `cd relay && uv run relay --monitor`. The debug scene's RELAY section should show both

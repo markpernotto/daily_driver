@@ -23,12 +23,14 @@ window/size/viewport_height=900
 [physics]
 
 common/physics_ticks_per_second=90
+common/enable_object_picking=false
 
 [rendering]
 
 renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="mobile"
 textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d=2
 
 [xr]
 
@@ -36,4 +38,5 @@ openxr/enabled=true
 openxr/startup_alert=false
 shaders/enabled=true
 openxr/enabled.macos=false
-openxr/extensions/hand_tracking=false
+openxr/foveation_level=3
+openxr/foveation_dynamic=true

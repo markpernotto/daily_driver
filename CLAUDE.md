@@ -27,8 +27,12 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   milton_keynes). Overpass queries that time out on a dense bbox are split into
   quadrants and merged by id (`fetch_osm.fetch_elements`).
   Each tile glb has nodes `roads`, `markings_center`, `markings_lane`, `terrain` (a flat
-  quad in `--flat` builds) with glb materials; `tiles.json` says `flat`. TileWorld skips
-  collision on `markings*` and `canopy`. Scenery (`scenery.py`): buildings, trees, curbs
+  quad in `--flat` builds) with glb materials; `tiles.json` says `flat`. TileWorld loads
+  tiles on a thread, gives `terrain` a HeightMapShape3D from its vertex grid (0.1 ms, the
+  trimesh took 13 ms), queues trimeshes for the other layers two per frame nearest first
+  (all at once around the car), and skips collision on `markings*` and `canopy`. The
+  headless renderer gets synchronous loads (not thread safe). `ground_ready(pos)` tells
+  the drive scene when to drop the car. Scenery (`scenery.py`): buildings, trees, curbs
   as layers `buildings`, `trunks`, `canopy`, `curbs`; second Overpass query cached under
   `data/raw/overpass_scenery_*.json`. Tunables under `buildings:`, `trees:`, `curbs:`.
   Bridges: a deck's end heights are the highest ground within `abutment_margin_m` beyond
@@ -72,6 +76,13 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   `Godot --headless --path game --quit-after 60 -- --debug-input`. Relay decoder e2e:
   `uv run relay --fake` in `relay/`, then `Godot --headless --path game -s tests/relay_smoke.gd`.
 - `xr/openxr/enabled.macos=false` keeps the Mac build flat and quiet; the Quest build has XR on.
+  Quest performance settings live in `project.godot` (4x MSAA, foveation level 3 dynamic) and
+  `xr.tres` (`shadows=false` turns the sun's shadows off when the rig attaches;
+  `target_refresh_rate` 72: at 80 the app averaged 74 fps, a steady judder). Asking the
+  Quest 3 for 90 Hz blanks the view (each eye one flat colour from the first frames, Godot
+  4.7.2 Mobile renderer); 72 and 80 render. The rig prints `xr: stall N ms` for any frame
+  of `stall_ms` or more; a frozen then blank view in the headset is a stall, not a
+  refresh-rate problem.
 - The relay can read the real wheel from Claude's sandbox (`relay --list`, `--monitor`,
   `--probe-hid` all work); only moving the controls needs Mark, so `relay --capture` is his.
   If SDL lists no joysticks, run `relay --probe-hid`: it asks IOKit directly and names the cause.
@@ -95,7 +106,15 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   offsets; it reuses `TrafficSignals`, the stop/yield applicability rule from
   `RulesEngine._class_rank`, and `TileWorld._edge_cells` for spawning. Presets and all
   driving numbers in `resources/traffic.tres`. Nothing here is a language model; the game
-  stays offline.
+  stays offline. Positions along an edge come from the segment's two node ids
+  (`_segment_on_edge`), never `Array.find` on one id: roundabouts are closed loops and
+  472 Bend edges repeat a node, and the old lookup had cars queuing behind phantoms.
+  Roundabout nodes take no junction claims; claims time out when the holder sits still.
+  Each `TrafficCar.why` names what last capped its speed.
+- Speed limit signs: `scripts/world/speed_signs.gd` (`SpeedSigns`) plans one sign per
+  travel direction where an edge's limit differs from every other edge at its entry node,
+  plus one every `spacing_m`; nodes exist only within `spawn_radius_m` of the car. Numbers in
+  `resources/signs.tres` (`SignConfig`). Stop and yield signs are not drawn yet.
 - Rules (Phase 6): `scripts/rules/rules_engine.gd` ticks at 10 Hz on `TileWorld.nearest_edge`,
   thresholds in `resources/rules.tres` (`RulesConfig`), events as flat JSON lines in
   `user://sessions/<stamp>_<city>.jsonl` via `InfractionLog`. Stop/yield applicability for
@@ -109,6 +128,47 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   log plus `user://sessions/<stamp>_lesson_<id>.json`. `Session.lesson_path` selects one
   (main menu L, pause menu L). `tests/lesson_test.gd -- --city bend` is the acceptance
   check: a scripted clean lap scores 100, a fast unsignalled lap fails.
+- VR (Phase 4): `scripts/xr/xr_rig.gd` (`XrRig`). Drive scenes add it and call
+  `attach(car, [hud layers], sun)`; it does nothing unless OpenXR is initialized,
+  `--xr` is on the command line, or `XrRig.force_preview` is set (tests). XROrigin3D under
+  `Car/CockpitEye`, process mode ALWAYS so the head keeps tracking while paused. A headset
+  draws no CanvasLayer, so the HUD and PauseMenu are reparented into the rig's
+  `DashViewport` and shown on a quad at the eye (CarSpec "Cockpit" group: wheel and dash
+  geometry). Recenter = move the origin so the tracked pose lands on the eye, yaw only.
+  Tunables in `resources/xr.tres` (`XrConfig`). `tests/xr_test.gd [-- --city bend]`.
+  Deploy with `game/tools/quest.sh` (build, install, run, log, awake, asleep): it copies
+  the Mac's `user://input_profile.json` to `game/input_profile.json` (gitignored) which
+  `InputProfile.load_from` uses when the device has none. The Quest preset's exclude filter
+  ships Bend only; add a city there if Mark wants it in the headset. Bench testing with the
+  headset on the desk: `quest.sh awake` fakes the proximity sensor; waking it this way can
+  re-raise the USB debugging prompt and adb then reports `unauthorized` until it is accepted
+  in the headset. `quest.sh run`/`log` save the log under `game/export/quest_logs/`, `quest.sh fps`
+  summarises it, and `quest.sh sessions` pulls `user://sessions/*.jsonl` off the headset
+  with run-as (debug build). The rig's `fps_sampled` signal also writes `xr_fps` events
+  into the drive's InfractionLog, with `XrRig.describe()` (car position, upright, speed,
+  head-to-eye offset, input source, relay status) as `where`; the same line follows every
+  `xr: N fps` print. Bench facts: `adb shell screencap -p /sdcard/x.png` captures both
+  eyes (a flat colour per eye means nothing rendered); an install needs ~2 GB free on the
+  headset (uninstall first, `INSTALL_FAILED_INSUFFICIENT_STORAGE` otherwise); a system
+  dialog blocks launches (`Launch is blocked because: a Reprojected OS dialog is currently
+  showing` in logcat; `adb shell input keyevent KEYCODE_ENTER` then `KEYCODE_BACK` cleared
+  it); the headset may miss the relay's broadcast beacon, so `relay/config.toml`
+  `manual_peers` holds its Wi-Fi address. `relay --fake` drives the car with random input
+  for an unattended stress run (the fake shifter cycles gears and the fake reset button
+  fires every 13 s, so expect chaos, not driving). A headset that fell asleep wakes with
+  its lock screen up (`KEYGUARD_DIALOG` in `dumpsys window`), which blocks launches:
+  `adb shell wm dismiss-keyguard`. Screenshot before answering any headset dialog over
+  adb (one was the shutdown confirmation). `quest.sh mirror` (scrcpy) and `quest.sh
+  shot` show the view on the Mac. The pause menu can be driven over adb with
+  KEYCODE_ESCAPE, DPAD_DOWN and ENTER, which is how the tile-loading bench teleports the
+  car around the city.
+- Pause menu (`PauseMenu`): a list the drive scene builds in `_menu_entries`; wheel
+  buttons drive it while paused (indicators move, horn chooses, menu or view button
+  closes; the car's DriverInput runs with PROCESS_MODE_ALWAYS). Keyboard keeps arrows,
+  Enter and the letter shortcuts. `tests/menu_test.gd -- --city bend` checks it.
+- Suspension dampers are per kg like the stiffness; critical is sqrt(stiffness). Keep
+  compression near 0.3 of that and rebound near 0.5 or the body bounces on every ridge
+  (the old 0.9 / 1.6 on a 45 spring was 0.13 / 0.24).
 - Spoken prompts: `VoiceGuide` wraps `DisplayServer.tts_*` (project setting
   `audio/general/text_to_speech=true`); headless runs have no TTS and warn, that's fine.
 - Navigation: `RoadGraph` (A* over tiles.json nodes, oneway-directed) and `Navigator`
@@ -148,7 +208,10 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
 - AI traffic is Phase 7, driven on the road graph with the same rules module as the player.
 - Rules enforcement is a goal; the sim is a teaching tool first (roundabouts, driver ed).
 - The relay stays dumb and forwards all raw inputs; the game binds only the ~4 axes, ~12 buttons
-  and 1 hat it needs (table in `docs/spec.md`, "Input inventory").
+  and 1 hat it needs (table in `docs/spec.md`, "Input inventory"). Only the device that
+  steers must be live for the wheel to count as connected; an unplugged shifter reads as
+  released (DriverInput). A restarted relay's packet count is accepted while the client
+  is not connected (RelayClient).
 - Force feedback is nice-to-have: the T248's own firmware centering spring is enough for v1.
 - Future co-pilot runs on the Mac, not the Quest, fed by the rules event stream. Keep events
   structured JSON so that stays possible.

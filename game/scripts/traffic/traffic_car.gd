@@ -32,6 +32,8 @@ var turn_dir: int = 0        # -1 left, 1 right, 0 none (for blinkers)
 var age: float = 0.0
 var stuck_s: float = 0.0
 var waiting_red: bool = false
+## What last lowered the target speed this tick ("limit" when nothing did).
+var why: String = "limit"
 var length_m: float = 4.5
 var _body: MeshInstance3D
 var _blink_l: MeshInstance3D

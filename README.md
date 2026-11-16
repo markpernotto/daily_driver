@@ -41,7 +41,7 @@ forward gear to drive or in reverse to back up. The keyboard still works for a f
 
 | Key | Does |
 | --- | --- |
-| Esc | Pause menu: keep driving, new destination, go somewhere now, change vehicle (1 to 5) where you are, switch camera, back on the road, main menu, quit |
+| Esc | Pause menu: a list (arrows and Enter, or the letter keys below): keep driving, start somewhere else, drive to a street, random destination, free drive, lessons, traffic, next vehicle where you are, next city, back on the road, main menu, quit. In the headset: the wheel's menu or view button opens it, the indicator buttons move, the horn chooses |
 | N | Pick a destination on the city map (X in the pause menu picks one at random) |
 | G | Pick a new starting point on the city map and move the car there |
 | F | Free drive: drop the destination and the directions |
@@ -62,6 +62,25 @@ spoken. F goes back to free drive.
 
 The first launch after a map rebuild takes about a minute while the game imports the
 tiles. After that it starts in a few seconds.
+
+## In the headset
+
+Plug the Quest 3 into the Mac (Developer Mode on, and accept the USB debugging prompt the
+headset shows) and run:
+
+```
+cd ~/Code/daily_driver
+game/tools/quest.sh
+```
+
+That builds the app, installs it, starts it and shows its log. The headset goes straight
+into Bend. The wheel stays plugged into the Mac: run `cd relay && uv run relay` and the
+headset picks it up over Wi-Fi (if it does not, its Wi-Fi address goes in
+`relay/config.toml` under `manual_peers`). Speed, road, directions and the corner map sit
+on a panel in the dash. The wheel's recenter button puts your head back in the seat; the
+view also recenters by itself a moment after the app starts. The shifter is optional:
+without it the car is an automatic in Drive. On the Mac, the game is unchanged, and the
+wheel in the cockpit is drawn there only (in the headset the real one is in your hands).
 
 ## Lessons
 
@@ -84,7 +103,8 @@ navigation with voice; traffic lights; rules enforcement with fines and a sessio
 other cars that obey the same rules, in four density and skill presets; roundabout lessons
 and assessments with a score card.
 
-Next, in order: the Quest 3 headset build, a manual transmission mode with clutch, the
+The Quest 3 build drives Bend in the headset at 72 Hz with the HUD on the dash and the
+pause menu on the wheel's buttons. Next, in order: a manual transmission mode with clutch, the
 Cannonball road-trip mode, and scripted hazard scenarios. The full plan and the acceptance test for each phase are in
 `docs/spec.md`; the history is in `CHANGELOG.md`.
 

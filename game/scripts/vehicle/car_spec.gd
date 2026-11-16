@@ -35,13 +35,37 @@ extends Resource
 @export var hood_top_m: float = 0.0
 ## How far the hood slopes down from the cab to the nose.
 @export var hood_drop_m: float = 0.25
+## Top of the doors and sills under the cabin. 0 means the hood line (hood_top). Lower it
+## so the driver, whose eye is above it, is not looking down at a slab of body: the cabin
+## box then reaches down to the sill, and from inside its faces are not drawn.
+@export var sill_height_m: float = 0.0
 
 
 func hood_top() -> float:
 	return hood_top_m if hood_top_m > 0.0 else body_top_m
+
+
+func sill_height() -> float:
+	return sill_height_m if sill_height_m > 0.0 else hood_top()
 @export var eye_height_m: float = 1.15
 @export var eye_forward_m: float = -0.1
 @export var eye_lateral_m: float = -0.37
+
+@export_group("Cockpit")
+## Steering wheel rim, relative to the eye: this far ahead (toward the nose) and below it,
+## this radius, its top leaning toward the driver by this many degrees from vertical.
+@export var steering_wheel_reach_m: float = 0.5
+@export var steering_wheel_below_eye_m: float = 0.42
+@export var steering_wheel_radius_m: float = 0.19
+@export var steering_wheel_tilt_deg: float = 25.0
+@export var steering_wheel_color: Color = Color(0.12, 0.12, 0.13)
+## Dash panel (the HUD in VR): a quad this wide, this far ahead of and below the eye,
+## dash_lateral_m to the right of it, its top leaning away from the driver by dash_tilt_deg.
+@export var dash_reach_m: float = 0.85
+@export var dash_below_eye_m: float = 0.3
+@export var dash_lateral_m: float = 0.0
+@export var dash_width_m: float = 0.95
+@export var dash_tilt_deg: float = 10.0
 
 @export_group("Steering")
 @export var max_steer_deg: float = 32.0
@@ -93,8 +117,12 @@ func hood_top() -> float:
 @export var suspension_stiffness: float = 45.0
 @export var suspension_travel: float = 0.18
 @export var suspension_rest_length: float = 0.15
-@export var damping_compression: float = 0.9
-@export var damping_relaxation: float = 1.6
+## Damper rates per kg, like the stiffness. Critical damping is sqrt(stiffness) per kg
+## (quarter car: the spring force is stiffness x travel x chassis mass), so a sedan at 45
+## is critically damped near 6.7; cars sit around 0.3 of that in compression and 0.5 in
+## rebound. Softer than that and every ridge in the road sets the body bouncing.
+@export var damping_compression: float = 2.0
+@export var damping_relaxation: float = 3.4
 @export var roll_influence: float = 0.12
 ## Per-wheel suspension force cap as a multiple of the static corner load (mass·g/4).
 @export var suspension_force_margin: float = 3.0

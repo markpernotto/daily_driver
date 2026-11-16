@@ -1,21 +1,33 @@
 class_name TileWorld
 extends Node3D
 ## Streams generated map tiles (world/tiles/<city>/tile_<x>_<z>.glb + tiles.json) around a
-## target. Collision is built at load with create_trimesh_collision(); far tiles are freed.
+## target. Tiles load on a thread; collision is built as they arrive: the terrain as a
+## height-field shape (its vertices are a regular grid, so the shape builds in well under a
+## millisecond where a trimesh of the same 20 000 triangles took 13 ms on the Mac and a good
+## part of a frame on the headset), everything else as trimeshes, a few per frame, nearest
+## tile first, and all at once for the tiles around the target. Far tiles are freed.
 
 ## City folder under res://world/tiles. Empty means "whatever Session.city says".
 @export var city: String = ""
 @export var target_path: NodePath
 @export var load_radius_tiles: int = 2
 @export var unload_radius_tiles: int = 3
-@export var max_loads_per_frame: int = 1
+## Trimesh shapes built per frame (each is a few ms on the headset; the queue runs nearest
+## tile first, and the tile under the target is built in one go).
+@export var max_shapes_per_frame: int = 1
+## Loaded tiles placed in the scene per frame (instancing a tile's meshes is not free either;
+## after a teleport 25 arrive at once).
+@export var max_places_per_frame: int = 1
+## Log a placement or a shape that takes this long (the headset log shows where frames go).
+@export var slow_place_ms: int = 20
 
 var meta: Dictionary = {}
 var tile_size: float = 500.0
 var _target: Node3D
 var _loaded: Dictionary = {}   # "x_z" → Node3D
 var _available: Dictionary = {} # "x_z" → {x, z}
-var _pending: Array[String] = []
+var _requested: Dictionary = {}  # "x_z" → path, loading on a thread
+var _shape_queue: Array = []     # [key, MeshInstance3D] waiting for a trimesh shape
 ## Road graph edges bucketed by cell so nearest-road lookups touch a handful of edges.
 const GRID_CELL_M := 250.0
 var _edge_cells: Dictionary = {}  # "cx_cz" → PackedInt32Array of edge indices
@@ -228,30 +240,114 @@ func _process(_delta: float) -> void:
 	var p := _target.global_position
 	var cx := floori(p.x / tile_size)
 	var cz := floori(p.z / tile_size)
-	# Queue nearby tiles not yet loaded.
+	# Ask for nearby tiles not yet loaded.
 	for dx in range(-load_radius_tiles, load_radius_tiles + 1):
 		for dz in range(-load_radius_tiles, load_radius_tiles + 1):
 			var key := "%d_%d" % [cx + dx, cz + dz]
-			if _available.has(key) and not _loaded.has(key) and not _pending.has(key):
-				_pending.append(key)
-	# Load a few per frame to avoid hitches.
+			if _available.has(key) and not _loaded.has(key) and not _requested.has(key):
+				_request(key)
+	# Place the ones that have arrived, nearest first, a few per frame.
+	var placed := 0
+	var ready: Array = []
+	for key: String in _requested.keys():
+		var path: String = _requested[key]
+		match ResourceLoader.load_threaded_get_status(path):
+			ResourceLoader.THREAD_LOAD_LOADED:
+				ready.append([_tile_distance(key, cx, cz), key])
+			ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+				push_warning("TileWorld: cannot load %s" % path)
+				_requested.erase(key)
+				_available.erase(key)
+	ready.sort()
+	for entry: Array in ready:
+		if placed >= max_places_per_frame:
+			break
+		var key: String = entry[1]
+		var path: String = _requested[key]
+		_requested.erase(key)
+		var t0 := Time.get_ticks_msec()
+		_place(key, ResourceLoader.load_threaded_get(path) as PackedScene, false)
+		placed += 1
+		if Time.get_ticks_msec() - t0 >= slow_place_ms:
+			print("TileWorld: placing tile_%s took %d ms" % [key, Time.get_ticks_msec() - t0])
+	# Trimesh shapes: a few per frame, nearest tile first. The drive scene holds the car
+	# until the tiles around it are solid, so nothing needs building in one go.
 	var n := 0
-	while not _pending.is_empty() and n < max_loads_per_frame:
-		_load_tile(_pending.pop_front())
-		n += 1
+	while not _shape_queue.is_empty() and n < max_shapes_per_frame:
+		var best := 0
+		var best_d := _tile_distance(_shape_queue[0][0], cx, cz)
+		for i in range(1, _shape_queue.size()):
+			var d := _tile_distance(_shape_queue[i][0], cx, cz)
+			if d < best_d:
+				best_d = d
+				best = i
+		var mi: MeshInstance3D = _shape_queue[best][1]
+		var key: String = _shape_queue[best][0]
+		_shape_queue.remove_at(best)
+		if is_instance_valid(mi) and mi.is_inside_tree():
+			var t0 := Time.get_ticks_msec()
+			mi.create_trimesh_collision()
+			n += 1
+			if Time.get_ticks_msec() - t0 >= slow_place_ms:
+				print("TileWorld: %s of tile_%s took %d ms" % [mi.name, key, Time.get_ticks_msec() - t0])
 	# Unload far tiles.
 	for key: String in _loaded.keys():
-		var parts := key.split("_")
-		if absi(int(parts[0]) - cx) > unload_radius_tiles or absi(int(parts[1]) - cz) > unload_radius_tiles:
+		if _tile_distance(key, cx, cz) > unload_radius_tiles:
 			_loaded[key].queue_free()
 			_loaded.erase(key)
 
 
-func _load_tile(key: String) -> void:
+## Loads still on a thread when the world goes away are finished first: tearing down the
+## scene under a loader thread trips rendering-server errors at quit.
+func _exit_tree() -> void:
+	for key: String in _requested.keys():
+		ResourceLoader.load_threaded_get(_requested[key])
+	_requested.clear()
+
+
+## Chebyshev distance in tiles from a tile key to the tile (cx, cz).
+static func _tile_distance(key: String, cx: int, cz: int) -> int:
+	var parts := key.split("_")
+	return maxi(absi(int(parts[0]) - cx), absi(int(parts[1]) - cz))
+
+
+## True once the tile under a position and its eight neighbours are placed with their
+## collision. The drive scene holds the car until then, at the start and after a teleport.
+func ground_ready(pos: Vector3) -> bool:
+	if _available.is_empty():
+		return true
+	var cx := floori(pos.x / tile_size)
+	var cz := floori(pos.z / tile_size)
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var key := "%d_%d" % [cx + dx, cz + dz]
+			if not _available.has(key):
+				continue  # off the map: nothing to wait for
+			if not _loaded.has(key):
+				return false
+			for entry: Array in _shape_queue:
+				if entry[0] == key:
+					return false
+	return true
+
+
+func _request(key: String) -> void:
 	var path := "%s/tile_%s.glb" % [tiles_dir(), key]
-	var scene: PackedScene = load(path)
-	if scene == null:
+	if DisplayServer.get_name() == "headless":
+		# The headless (test) renderer is not safe to feed from a loader thread: it trips
+		# RID errors at random. Load on the spot there; the shape queue still applies.
+		_place(key, load(path) as PackedScene, false)
+		return
+	if ResourceLoader.load_threaded_request(path) != OK:
 		push_warning("TileWorld: cannot load %s" % path)
+		_available.erase(key)
+		return
+	_requested[key] = path
+
+
+func _place(key: String, scene: PackedScene, all_at_once: bool) -> void:
+	if scene == null:
+		push_warning("TileWorld: cannot load tile %s" % key)
 		_available.erase(key)
 		return
 	var node: Node3D = scene.instantiate()
@@ -262,8 +358,71 @@ func _load_tile(key: String) -> void:
 		# trunks: neither needs collision.
 		if mi.name.begins_with("markings") or mi.name.begins_with("canopy"):
 			continue
-		(mi as MeshInstance3D).create_trimesh_collision()
+		if mi.name == "terrain" and _add_heightfield(mi as MeshInstance3D):
+			continue
+		if all_at_once:
+			(mi as MeshInstance3D).create_trimesh_collision()
+		else:
+			_shape_queue.append([key, mi])
 	_loaded[key] = node
+
+
+## A HeightMapShape3D from a terrain mesh whose vertices lie on a regular grid (the pipeline's
+## tile-aligned grid, or the flat build's quad). False when the mesh is not such a grid; the
+## caller then falls back to a trimesh.
+func _add_heightfield(mi: MeshInstance3D) -> bool:
+	if mi.mesh == null or mi.mesh.get_surface_count() == 0:
+		return false
+	var verts: PackedVector3Array = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	if verts.size() < 4:
+		return false
+	var xs := {}
+	var zs := {}
+	for v in verts:
+		xs[snappedf(v.x, 0.001)] = true
+		zs[snappedf(v.z, 0.001)] = true
+	var w := xs.size()
+	var d := zs.size()
+	if w < 2 or d < 2 or w * d != verts.size():
+		return false
+	var xk := xs.keys()
+	var zk := zs.keys()
+	xk.sort()
+	zk.sort()
+	var x0: float = xk[0]
+	var z0: float = zk[0]
+	var sx: float = (xk[w - 1] - x0) / (w - 1)
+	var sz: float = (zk[d - 1] - z0) / (d - 1)
+	var data := PackedFloat32Array()
+	data.resize(w * d)
+	var seen := PackedByteArray()
+	seen.resize(w * d)
+	var filled := 0
+	for v in verts:
+		var ix := roundi((v.x - x0) / sx)
+		var iz := roundi((v.z - z0) / sz)
+		if ix < 0 or ix >= w or iz < 0 or iz >= d:
+			return false
+		var i := iz * w + ix
+		if seen[i] == 0:
+			seen[i] = 1
+			filled += 1
+		data[i] = v.y
+	if filled != w * d:
+		return false
+	var shape := HeightMapShape3D.new()
+	shape.map_width = w
+	shape.map_depth = d
+	shape.map_data = data
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	cs.position = Vector3((x0 + xk[w - 1]) * 0.5, 0.0, (z0 + zk[d - 1]) * 0.5)
+	cs.scale = Vector3(sx, 1.0, sz)
+	var body := StaticBody3D.new()
+	body.name = mi.name + "_col"
+	body.add_child(cs)
+	mi.add_child(body)
+	return true
 
 
 ## Nearest road graph point to a world position, facing along the road the way the target

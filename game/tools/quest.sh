@@ -1,0 +1,137 @@
+#!/bin/zsh
+# One command for the Quest 3. From anywhere:
+#   game/tools/quest.sh            build the apk, install it, start it, show its log
+#   game/tools/quest.sh build      export the apk only (copies the Mac's wheel profile in first)
+#   game/tools/quest.sh install    install the last apk and start it
+#   game/tools/quest.sh run        start the installed app and show its log
+#   game/tools/quest.sh log        show the app's log (Ctrl-C to stop); saved under game/export/quest_logs/
+#   game/tools/quest.sh fps [file] summarise the frame rate in a saved log (default: the newest)
+#   game/tools/quest.sh sessions   copy the headset's drive records (sessions/*.jsonl) to game/export/quest_sessions/
+#   game/tools/quest.sh mirror     show the headset's view live on the Mac (both eyes; needs scrcpy: brew install scrcpy)
+#   game/tools/quest.sh shot       save a screenshot of the headset's view to game/export/quest_logs/ and open it
+#   game/tools/quest.sh awake      make the headset act as if worn (bench tests with it on the desk)
+#   game/tools/quest.sh asleep     undo that
+# The headset must be in Developer Mode and plugged in (or `adb connect <ip>:5555`).
+set -e
+HERE=${0:A:h}
+GAME=${HERE:h}
+GODOT=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
+ADB=${ADB:-/opt/homebrew/share/android-commandlinetools/platform-tools/adb}
+PKG=com.facetbuild.benddrive
+ACTIVITY=$PKG/com.godot.game.GodotAppLauncher
+APK=$GAME/export/benddrive-quest.apk
+LOGDIR=$GAME/export/quest_logs
+SESSDIR=$GAME/export/quest_sessions
+PROFILE="$HOME/Library/Application Support/Godot/app_userdata/Bend Drive/input_profile.json"
+
+need_device() {
+  if ! $ADB get-state >/dev/null 2>&1; then
+    echo "No headset on adb. Plug it in, put it on once to accept USB debugging, then retry." >&2
+    $ADB devices -l >&2
+    exit 1
+  fi
+}
+
+build() {
+  if [[ -f $PROFILE ]]; then
+    cp "$PROFILE" "$GAME/input_profile.json"
+    echo "wheel profile: copied the Mac's calibration into the build"
+  else
+    echo "wheel profile: none on this Mac yet (calibrate first); the Quest will use its own if it has one"
+  fi
+  mkdir -p "$GAME/export"
+  echo "exporting the Quest apk (a few minutes)..."
+  "$GODOT" --headless --path "$GAME" --export-debug Quest export/benddrive-quest.apk 2>&1 | grep -v "^$" | tail -20
+  ls -lh "$APK"
+}
+
+install() {
+  need_device
+  echo "installing $(du -h "$APK" | cut -f1) ..."
+  $ADB install -r -g "$APK"
+}
+
+run() {
+  need_device
+  $ADB shell am force-stop $PKG || true
+  $ADB logcat -G 16M || true   # the default buffer rolls over in under a minute of system noise
+  $ADB logcat -c || true
+  $ADB shell am start -n $ACTIVITY
+  log
+}
+
+log() {
+  need_device
+  mkdir -p "$LOGDIR"
+  local file=$LOGDIR/$(date +%Y-%m-%d_%H-%M-%S).log
+  echo "--- log (Ctrl-C to stop), saving to $file ---"
+  trap 'echo; fps "$file"; exit 0' INT
+  $ADB logcat -s godot:V | tee "$file"
+}
+
+# Frame rate summary from the `xr: N fps` lines the rig prints every few seconds.
+fps() {
+  local file=${1:-$(ls -t "$LOGDIR"/*.log 2>/dev/null | head -1)}
+  if [[ -z $file || ! -f $file ]]; then
+    echo "no saved log yet (run or log first)"; return
+  fi
+  echo "frame rate in $file:"
+  grep -o 'xr: [0-9.]* fps over [0-9.]* s' "$file" | awk '
+    { n++; v=$2; s+=v; if (min=="" || v<min) min=v; if (v>max) max=v; if (v<72) low++; secs+=$5 }
+    END { if (n==0) { print "  no fps lines (the rig prints one every 10 s once the drive is up)"; exit }
+          printf "  %d samples over %.0f min: average %.1f fps, lowest %.1f, highest %.1f\n", n, secs/60, s/n, min, max
+          printf "  %d of %d samples under 72 fps%s\n", low, n, (low==0 ? "  (Phase 4 bar met)" : "") }'
+  grep -o 'xr: stall [0-9]* ms' "$file" | awk '
+    { n++; v=$3; if (v>max) max=v; if (v>=250) long++ }
+    END { if (n==0) print "  no stalls (no frame took 50 ms or more)"
+          else printf "  %d stalls (frames of 50 ms or more), longest %d ms, %d of them 250 ms or more (a blanked view)\n", n, max, long }'
+}
+
+# The headset's own drive records (rules log with fps samples, lesson reports). The debug
+# build is debuggable, so run-as can read its private files.
+sessions() {
+  need_device
+  mkdir -p "$SESSDIR"
+  local names
+  names=$($ADB shell run-as $PKG ls files/sessions 2>/dev/null | tr -d '\r')
+  if [[ -z $names ]]; then echo "no drive records on the headset yet"; return; fi
+  for f in ${(f)names}; do
+    $ADB shell run-as $PKG cat "files/sessions/$f" > "$SESSDIR/$f"
+  done
+  ls -lh "$SESSDIR" | tail -n +2
+  echo "copied to $SESSDIR"
+}
+
+mirror() {
+  need_device
+  if ! command -v scrcpy >/dev/null; then
+    echo "scrcpy is not installed. Once: brew install scrcpy   (then run this again)"; exit 1
+  fi
+  echo "mirroring the headset (close the window or Ctrl-C to stop)..."
+  scrcpy --crop 1832:1920:0:0 --max-size 1200 --window-title "Quest (left eye)" --no-audio 2>/dev/null \
+    || scrcpy --max-size 1600 --window-title "Quest" --no-audio
+}
+
+shot() {
+  need_device
+  mkdir -p "$LOGDIR"
+  local file=$LOGDIR/screen_$(date +%Y-%m-%d_%H-%M-%S).png
+  $ADB shell screencap -p /sdcard/benddrive_screen.png && $ADB pull /sdcard/benddrive_screen.png "$file" >/dev/null && $ADB shell rm /sdcard/benddrive_screen.png
+  echo "saved $file"
+  open "$file"
+}
+
+case "${1:-all}" in
+  all) build; install; run ;;
+  build) build ;;
+  install) install; run ;;
+  run) run ;;
+  log) log ;;
+  fps) fps "$2" ;;
+  sessions) sessions ;;
+  mirror) mirror ;;
+  shot) shot ;;
+  awake) need_device; $ADB shell am broadcast -a com.oculus.vrpowermanager.prox_close >/dev/null; echo "headset pretending to be worn" ;;
+  asleep) need_device; $ADB shell am broadcast -a com.oculus.vrpowermanager.automation_disable >/dev/null; echo "headset back to normal" ;;
+  *) sed -n 2,10p "$0"; exit 1 ;;
+esac

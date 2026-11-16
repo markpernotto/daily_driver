@@ -299,3 +299,167 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   was on); and the Navigator never reset its arrival timer when a destination was cleared,
   so a second arrival in a session went unannounced and it wandered off to a random
   destination.
+
+## Phase 4: VR on the Quest 3 (started 2026-11-15)
+
+- `XrRig` (`scripts/xr/xr_rig.gd`): with OpenXR running (always on the Quest) it turns the
+  viewport to stereo, parents an XROrigin3D and XRCamera3D to the car's `CockpitEye` so the
+  headset sits where the first-person camera sat and rides with the car, asks for 90 Hz,
+  and recenters on the runtime gesture, the wheel's recenter button, and 1.5 s after the
+  session begins (position and yaw only; head tilt is kept). Tracking continues while the
+  pause menu freezes the world. Frame rate goes to the log every 10 s (`xr: N fps`).
+  Numbers in `resources/xr.tres` (`XrConfig`).
+- Dash HUD: a headset draws no 2D, so the HUD and pause menu CanvasLayers move into a
+  SubViewport shown on a quad in the cockpit. Position, width and tilt per vehicle in the
+  CarSpec "Cockpit" group.
+- Steering wheel in the cockpit: rim, spokes and hub built from the CarSpec under the eye,
+  spun by the real wheel's angle. Visible on the flat screen too. Trucks get a bigger,
+  flatter wheel.
+- Boot: a headset drives the selected city straight away (`--xr-smoke` for the Phase 0
+  floor-and-cube). `--xr` on the Mac builds the same rig around a plain camera: a flat
+  preview of the cockpit.
+- Build and deploy in one command: `game/tools/quest.sh` copies the Mac's calibrated
+  profile into the APK (`res://input_profile.json`, used when the device has none),
+  exports, installs, starts the app and tails its log. The Quest preset ships Bend only
+  (883 MB, was 1.7 GB), with 4x MSAA, OpenXR foveation level 3 (dynamic) and the sun's
+  shadows off in VR.
+- `tests/xr_test.gd` is the headless acceptance for the rig: camera at the eye and
+  current, recenter puts an offset turned head back at the eye facing along the car, the
+  wheel mesh turns with a right steer, the HUD lives on the dash, shadows are off.
+- Headset runs leave a record: `quest.sh` saves each log under `game/export/quest_logs/`
+  and prints a frame-rate summary on Ctrl-C (`quest.sh fps` repeats it); the rig's fps
+  samples also go into the drive's session log as `xr_fps` events, and `quest.sh sessions`
+  copies those records off the headset.
+- First headset run (2026-11-15, 11:47): boots into Bend, rig attached, a flat 72.0 fps with
+  25 tiles loaded and normal traffic. The 90 Hz request had missed: the XR session begins
+  in the boot scene, before the drive scene's rig exists, so `attach` now applies the
+  refresh rate at once when the runtime already lists rates. Object picking is off (stereo
+  cannot use it) and a stale hand-tracking setting is gone.
+- Mark's first look: too much car and wheel in view, the corner map hidden and tiny, and
+  no speed limit signs on the roads. So: the cockpit wheel is a switch
+  (`XrConfig.show_steering_wheel`, off in the headset where the real wheel is in hand, on
+  for the flat screen); the corner map is 400 px on the dash (`minimap_px`); the dash
+  panel stands more upright (CarSpec `dash_tilt_deg` 10); and `SpeedSigns`
+  (`scripts/world/speed_signs.gd`, `resources/signs.tres`) plants roadside limit signs
+  from the graph's maxspeed where a road's limit changes and every 450 m along it, kerb
+  side per `side_sign()`, facing the traffic they apply to, spawned within 450 m of the
+  car. Bend: 7,381 placements. Service roads and alleys get none.
+- Second day (2026-11-16), the blank view: with the wheel on and everything plugged in,
+  Mark saw the street for two seconds and then each eye filled with one flat colour
+  (sky-blue at half brightness, grey or near-black as he turned his head). Screenshots
+  over the cable (`adb shell screencap`, both eyes in one image) and a new status line in
+  the log (car position, upright, speed, head-to-eye offset, input source) showed the car
+  parked upright with the head exactly at the eye, and the same scene rendering fine on
+  the Mac through the same rig. The one difference from the first run that worked was the
+  90 Hz request, which that run had missed. Confirmed twice each way: 90 Hz blanks the
+  view from the first frames on Godot 4.7.2's Mobile renderer; 72 and 80 Hz render. The
+  rig now asks for 80 (`XrConfig.target_refresh_rate`), and 78 fps holds. (godotengine
+  issue 112834 is a related per-eye foveation bug on Quest 3, fixed in 4.6; ours differs.)
+- Input in the headset: the profile binds the shifter, so with the shifter unplugged the
+  whole wheel counted as disconnected and the dead-man brake stayed on ("WHEEL
+  DISCONNECTED" with the wheel in hand). Now only the device that steers must be live;
+  an unplugged shifter reads as released. A restarted relay starts its packet count
+  over and was refused until it caught up (half an hour); the client accepts any count
+  while it is not connected. The headset sometimes misses the relay's broadcast beacon
+  on Wi-Fi, so `relay/config.toml` `manual_peers` carries its address (192.168.1.32)
+  and the relay unicasts regardless. The HUD notice reads plain words.
+- Sedan cockpit: Mark sees too much car. The eye is 1.2 m up and 0.25 m further back,
+  the hood line 0.65 m with a 0.35 m drop to the nose, and the doors and sills stop at
+  a new CarSpec `sill_height_m` (0.45) with the cabin box reaching down to meet them, so
+  the slab under the eye is gone and the hood edge sits about 21 degrees below the
+  horizon instead of 13. All data in `sedan.tres`; the trucks are untouched.
+- Bench testing with the headset on the desk, learned the hard way: an install needs
+  about 2 GB free (uninstall the app first; Mark's games fill the 103 GB), a system dialog
+  in the headset blocks every launch (`Launch is blocked because: a Reprojected OS dialog
+  is currently showing`; Enter and Back over adb dismissed it), `quest.sh awake` keeps it
+  rendering, and `adb shell screencap -p` is the ground truth for what the eyes get.
+  The `xr_fps` session event carries the status line as `where`.
+- Unattended 16 minute run on the desk (2026-11-16, 11:30, `relay --fake` feeding random
+  pedal, wheel and button input, car up to 21 mph through downtown Bend): 94 samples,
+  average 74.3 fps at the 80 Hz target, lowest 59.7 during the first load, one sample of
+  94 under 72, no script errors, no relay packets dropped. Log in
+  `game/export/quest_logs/2026-11-16_11-30-23.log`. The Phase 4 frame-rate bar is met;
+  Mark's own 15 minute drive with the real wheel is the demo.
+- Mark's first real drive (2026-11-16, 5 minutes, 48 mph down Bond Street): the view
+  still froze and blanked for a moment now and then, the ride bounced like a trail, the
+  other cars crawled 20 under and sat in a roundabout, and he could not find himself on
+  the corner map or change city or place from the headset. The drive record showed the
+  freezes: five 10 s samples spanned 10.3 to 10.4 s of wall time, each at speed crossing
+  into new tiles. Every tile was loaded and had its collision built on the main thread in
+  one go: 22 ms per tile on the Mac, of which 13 ms was the trimesh of the 20,000 triangle
+  terrain, several times that on the headset, and a row of five tiles at once at 48 mph.
+- Tiles now load on a thread (`ResourceLoader.load_threaded_request`) and are placed when
+  ready; the terrain becomes a `HeightMapShape3D` built from its grid of vertices in under
+  a millisecond (identical to the trimesh at 400 random points, `tile_world.gd`
+  `_add_heightfield`), and the other layers get trimeshes two per frame, nearest tile
+  first, all at once for the tiles around the car. The drive scene holds the car until the
+  ground under it is in (`TileWorld.ground_ready`, 5 s at most) instead of a fixed half
+  second, and again after a move to a new place. Under the headless renderer tiles load on
+  the spot (its RID tables are not safe to feed from a loader thread).
+- The rig logs stalls: any frame of `XrConfig.stall_ms` (50) or more prints `xr: stall N
+  ms` with the status line, and the 10 s fps line and the `xr_fps` record carry the count
+  and the longest. `quest.sh fps` sums them.
+- 72 Hz: at the 80 Hz target the headset averaged 74 fps, so about one frame in twelve was
+  reprojected, a steady judder. Mark asked for 72 (the Quest 3 offers 72, 80, 90, 120); a
+  solid 72 beats a stuttering 80. `target_refresh_rate` is 72.
+- Traffic: a headless run of 24 cars on the default preset had them stopped 38 to 50 % of
+  the time, at half the limit on average, hundreds of car-seconds stuck with nothing
+  ahead. The lane index placed cars along an edge with `Array.find` on node ids; 47
+  roundabout edges are closed loops whose first node is also their last, and 472 edges
+  repeat a node, so cars on those got a wrong position and phantom cars "ahead". Positions
+  now come from the segment (both node ids) via `_segment_on_edge`. Same run after:
+  stopped 4.7 % (red lights and stop signs), 93 % of the limit (median), nothing stuck.
+  Also: roundabout nodes take no junction claims (an entering car holding a claim while
+  waiting for the gap stopped the car it waited for: gridlock); the gap rule counts only
+  cars heading for the entry and moving, or stopped within `roundabout_block_m` of it; a
+  junction claim whose holder has sat still `junction_claim_timeout_s` is dropped; each
+  car carries `why` (what last lowered its target speed) for tests and the HUD.
+- The ride: a scripted straight run at 33 mph on Brookswood measured the body's vertical
+  acceleration at 1.7 m/s² rms (a real road is under 0.5). The dampers were a tenth of
+  critical in compression (0.9 per kg against a critical 6.7 for stiffness 45), so every
+  ridge set the body bouncing. All five vehicles now sit near 0.3 of critical in
+  compression and 0.5 in rebound (sedan 2.2 / 3.4, CarSpec comment explains the sum):
+  0.9 m/s² on the same run. The road itself is the other half: a raycast scan down the
+  right lane (`game/tools/road_scan.gd`) finds 3 to 8 cm steps on Wall Street where
+  ribbons and junction discs overlap, 10 to 30 cm ones where the lane line lands on a
+  curb or a cross street's ribbon, and the ride test (`game/tools/ride_test.gd`) shows
+  the body reacting to them. That is pipeline work for Phase 7: junction discs and
+  crossing ribbons at one height, curbs clear of the lane on narrow streets.
+- The corner map's car marker was a 14 m red arrow in the 3D scene, ten pixels on the
+  dash and red on grey. It is now a 2D arrow drawn over the middle of the map (yellow with
+  a black edge, 26 px, `MiniMap.marker_px`), so it reads at any zoom and for any colour
+  vision.
+- Pause menu as a list (`PauseMenu.show_list`): a cursor over entries the drive scene
+  supplies (`_menu_entries`): keep driving, back on the road, start somewhere else (streets
+  by first letter), drive to a street, random destination, free drive, lessons, traffic
+  density, driver skill, solid or ghost cars, next vehicle, next city (when more than one
+  is installed), main menu (flat screen only), quit. In the headset the indicator buttons
+  move the cursor (and repeat when held), the horn chooses, and the menu or view button
+  opens and closes it (the view button because there is no other view in VR and not every
+  profile binds `menu`). On a keyboard: arrows, Enter, and the old letter keys still work
+  (listed in the footer, hidden in the headset). The car's input keeps running while the
+  tree is paused (`PROCESS_MODE_ALWAYS`) so the wheel is read in the menu; the XR rig's
+  recenter button now works while paused too. `tests/menu_test.gd` walks the list
+  headless: start somewhere else moves the car, drive to sets a destination, cycling
+  traffic keeps the cursor.
+- `quest.sh mirror` shows the headset's view on the Mac (both eyes, through scrcpy:
+  `brew install scrcpy` once) and `quest.sh shot` saves a screenshot and opens it.
+- Headset bench for the loader (the pause menu driven over adb to teleport the car to five
+  streets across Bend, the worst case: 25 tiles at once): before, each teleport brought
+  stalls of 200 to 650 ms; after pacing (one tile placed per frame, one trimesh per
+  frame, the car held by `ground_ready` until the nine tiles around it are solid, nothing
+  built in one go) a teleport costs one to four frames of 50 to 105 ms, and the main
+  thread's own share is under 20 ms (`TileWorld.slow_place_ms` logs anything slower), so
+  the rest is the GPU taking the new meshes. Driving brings tiles in one at a time, 500 m
+  ahead. Two more stalls turned up on the way: every pause menu page called
+  `DisplayServer.tts_pause`, which blocks 200 ms on the headset (now only when something
+  was said and is still speaking), and the first frame of a drive takes 2.7 s (tiles.json
+  parse, road graph, 7,381 sign placements, 25 tiles): still open, it happens before the
+  view matters. Logs: `game/export/quest_logs/bench_2026-11-16_*.log`.
+- Bench lessons: a headset that fell asleep comes back with its lock screen up and every
+  launch is `blocked ... Reprojected OS dialog`; `adb shell wm dismiss-keyguard` clears it
+  when no PIN is set. Never answer a headset dialog with Enter over adb without a
+  screenshot first: one of them was the shutdown confirmation.
+- Still open for Phase 4: Mark's 15 minute drive, the hood and dash against his seat, and
+  the main menu in the headset (the drive starts straight into the selected city, so the
+  pause menu covers city, vehicle and place).

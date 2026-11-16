@@ -25,6 +25,7 @@ var _restrictions_from: Dictionary = {}
 var _drivable: Dictionary = {}        # edge index → true
 var _edge_cum: Dictionary = {}        # edge index → PackedFloat32Array cumulative length
 var _claims: Dictionary = {}          # node id → car id
+var _claim_since: Dictionary = {}     # node id → seconds when the claim was taken
 var _lanes: Dictionary = {}           # "edge_dir" → Array of [t, car or null(player), speed]
 var _player_lane: Dictionary = {}
 var _next_id := 1
@@ -239,10 +240,24 @@ func _edge_between(a: int, b: int) -> int:
 	return graph.edge_between(a, b)
 
 
-## Direction of travel along an edge's node order: +1 if a precedes b.
-func _dir_on_edge(ei: int, a: int, b: int) -> int:
+## Where the segment a→b sits in an edge's node list: [index of a, direction] with
+## direction +1 when b follows a in the list, -1 when it precedes it. Scans every
+## occurrence, since a roundabout is a closed loop whose first node is also its last and
+## a cul-de-sac bulb repeats nodes too; `find` would pick the wrong one there.
+func _segment_on_edge(ei: int, a: int, b: int) -> Array:
 	var nodes: Array = _edges[ei]["nodes"]
-	return 1 if nodes.find(a) < nodes.find(b) else -1
+	for i in range(nodes.size() - 1):
+		if int(nodes[i]) == a and int(nodes[i + 1]) == b:
+			return [i, 1]
+	for i in range(nodes.size() - 1):
+		if int(nodes[i]) == b and int(nodes[i + 1]) == a:
+			return [i + 1, -1]
+	return [maxi(nodes.find(a), 0), 1]
+
+
+## Direction of travel along an edge's node order: +1 if b follows a.
+func _dir_on_edge(ei: int, a: int, b: int) -> int:
+	return _segment_on_edge(ei, a, b)[1]
 
 
 func _extend_path(car: TrafficCar) -> void:
@@ -354,11 +369,13 @@ func _cum_for(ei: int) -> PackedFloat32Array:
 	return cum
 
 
-## Travel coordinate t along the edge in the direction of travel, and the edge length.
-func _t_on_edge(ei: int, dir: int, node_a: int, s_along: float) -> Vector2:
-	var nodes: Array = _edges[ei]["nodes"]
+## Travel coordinate t along the edge in the direction of travel (s_along metres past
+## node a toward node b), and the edge length.
+func _t_on_edge(ei: int, a: int, b: int, s_along: float) -> Vector2:
 	var cum := _cum_for(ei)
-	var ia := nodes.find(node_a)
+	var seg_info := _segment_on_edge(ei, a, b)
+	var ia: int = seg_info[0]
+	var dir: int = seg_info[1]
 	if ia < 0 or ia >= cum.size():
 		return Vector2(0.0, 1.0)
 	var length := cum[cum.size() - 1]
@@ -379,7 +396,7 @@ func _index_lanes() -> void:
 		var dir := _dir_on_edge(ei, car.path[car.seg], car.path[car.seg + 1])
 		car.edge_index = ei
 		car.edge_dir = dir
-		var t := _t_on_edge(ei, dir, car.path[car.seg], car.s)
+		var t := _t_on_edge(ei, car.path[car.seg], car.path[car.seg + 1], car.s)
 		_lane_add("%d_%d" % [ei, dir], t.x, car, car.speed)
 	# The player is traffic too.
 	_player_lane = {}
@@ -432,14 +449,38 @@ func _ahead_on(key: String, t: float, me: TrafficCar) -> Array:
 	return [best_gap, best_speed]
 
 
-## Cars (or the player) on roundabout edges within `radius` of a point, moving.
+## Cars on roundabout edges within `radius` of an entry point that are heading for it:
+## moving toward it, or stopped right at it. A car already past the entry, or queued and
+## stopped further round, is no reason to wait.
 func roundabout_cars_near(pos: Vector3, radius: float) -> int:
 	var n := 0
 	for car in cars:
 		if car.edge_index >= 0 and bool(_edges[car.edge_index].get("roundabout", false)):
-			if car.global_position.distance_to(pos) < radius:
+			var to_entry := pos - car.global_position
+			var d := to_entry.length()
+			if d < radius and to_entry.dot(car.heading) > 0.0 and (car.speed > 0.5 or d < config.roundabout_block_m):
 				n += 1
 	return n
+
+
+## A claim whose holder has not moved for a while (queued behind something, or waiting
+## on the car that waits on it) is let go so the junction cannot gridlock.
+func _claim_stale(nid: int, holder_id: int) -> bool:
+	var since: float = _claim_since.get(nid, Time.get_ticks_msec() / 1000.0)
+	if Time.get_ticks_msec() / 1000.0 - since < config.junction_claim_timeout_s:
+		return false
+	for c in cars:
+		if c.id == holder_id:
+			return c.speed < 0.3
+	return true
+
+
+## Lower a car's target speed, remembering what for (HUD and tests).
+static func _cap(car: TrafficCar, v: float, cap: float, why: String) -> float:
+	if cap < v:
+		car.why = why
+		return cap
+	return v
 
 
 # ---------------------------------------------------------------- driving
@@ -458,6 +499,7 @@ func _step(car: TrafficCar, delta: float) -> void:
 	var e: Dictionary = _edges[ei] if ei >= 0 else {}
 	var limit := float(e.get("maxspeed_mps", 11.0)) if ei >= 0 else 11.0
 	var v_target := minf(limit * car.speed_factor, config.max_speed_mps)
+	car.why = "limit"
 	var b := config.brake_mps2
 	var now := Time.get_ticks_msec() / 1000.0
 	# Look ahead node by node.
@@ -479,7 +521,7 @@ func _step(car: TrafficCar, delta: float) -> void:
 			if a.length_squared() > 0.01 and c.length_squared() > 0.01:
 				var ang := rad_to_deg(a.signed_angle_to(c, UP))
 				var v_turn := lerpf(limit, 3.5, clampf(absf(ang) / 90.0, 0.0, 1.0))
-				v_target = minf(v_target, _v_allowed(v_turn, dist, b))
+				v_target = _cap(car, v_target, _v_allowed(v_turn, dist, b), "turn")
 				if absf(ang) > 30.0 and dist < 45.0 and car.turn_dir == 0:
 					car.turn_dir = -1 if ang > 0.0 else 1
 		# Traffic signal.
@@ -499,43 +541,52 @@ func _step(car: TrafficCar, delta: float) -> void:
 					if must_stop and car.runs_fresh_red and signals.state(nid, phase, now - config.run_fresh_red_s) != TrafficSignals.RED:
 						must_stop = false
 					if must_stop:
-						v_target = minf(v_target, _stop_speed(line))
+						v_target = _cap(car, v_target, _stop_speed(line), "red light")
 		# Stop sign / yield.
 		if _controls.has(nid) and not car.served.has(nid) and e_in >= 0:
 			var c: Dictionary = _controls[nid]
 			if _control_applies(c, nid, e_in, dir_in):
 				var line := dist - config.stop_line_m
 				if str(c["type"]) == "stop":
-					v_target = minf(v_target, _stop_speed(line))
+					v_target = _cap(car, v_target, _stop_speed(line), "stop sign")
 					if line < 1.5 and car.speed < (2.0 if car.rolling_stops else 0.3):
 						car.stop_timer += delta
 						if car.stop_timer >= (0.0 if car.rolling_stops else config.stop_wait_s):
 							car.served[nid] = true
 							car.stop_timer = 0.0
 				else:
-					v_target = minf(v_target, _v_allowed(config.yield_speed_mps, maxf(line, 0.0), b))
+					v_target = _cap(car, v_target, _v_allowed(config.yield_speed_mps, maxf(line, 0.0), b), "yield")
 					if line < 2.0:
 						car.served[nid] = true
-		# Roundabout entry: wait for a gap.
-		if e_in >= 0 and e_out >= 0 and not bool(_edges[e_in].get("roundabout", false)) and bool(_edges[e_out].get("roundabout", false)):
+		# Roundabout entry: wait for a gap. Traffic already circulating has priority, so
+		# roundabout nodes never take junction claims (an entering car holding the claim
+		# while it waits for the gap would stop the car it is waiting for: gridlock).
+		var in_rb := e_in >= 0 and bool(_edges[e_in].get("roundabout", false))
+		var out_rb := e_out >= 0 and bool(_edges[e_out].get("roundabout", false))
+		if e_in >= 0 and e_out >= 0 and not in_rb and out_rb:
 			var entry_pos: Vector3 = graph.nodes[nid]
 			if dist > 1.0 and roundabout_cars_near(entry_pos, config.roundabout_gap_m) > 0:
-				v_target = minf(v_target, _v_allowed(0.0, maxf(dist - 3.0, 0.0), b))
+				v_target = _cap(car, v_target, _v_allowed(0.0, maxf(dist - 3.0, 0.0), b), "roundabout gap")
 		# Uncontrolled junction: one car at a time from different streets.
-		if e_in >= 0 and (_ways_at_node.get(nid, []) as Array).size() >= 3 and (signals == null or signals.phase_for(nid, e_in, dir_in) < 0):
+		if e_in >= 0 and not in_rb and not out_rb and (_ways_at_node.get(nid, []) as Array).size() >= 3 and (signals == null or signals.phase_for(nid, e_in, dir_in) < 0):
 			if dist < config.junction_claim_m:
 				var holder: int = _claims.get(nid, -1)
+				if holder >= 0 and holder != car.id and _claim_stale(nid, holder):
+					_claims.erase(nid)
+					holder = -1
 				if holder < 0 or holder == car.id:
+					if holder < 0:
+						_claim_since[nid] = now
 					_claims[nid] = car.id
 					car.claimed_node = nid
 				elif _holder_elsewhere(holder, car):
-					v_target = minf(v_target, _v_allowed(0.0, maxf(dist - 4.0, 0.0), b))
+					v_target = _cap(car, v_target, _v_allowed(0.0, maxf(dist - 4.0, 0.0), b), "junction held")
 		if k + 1 < car.path.size():
 			dist += car.path_pts[k].distance_to(car.path_pts[k + 1])
 		k += 1
 	# Following on this edge and the next.
 	var key := "%d_%d" % [car.edge_index, car.edge_dir]
-	var t := _t_on_edge(car.edge_index, car.edge_dir, car.path[car.seg], car.s)
+	var t := _t_on_edge(car.edge_index, car.path[car.seg], car.path[car.seg + 1], car.s)
 	var ahead := _ahead_on(key, t.x, car)
 	var gap: float = ahead[0]
 	if gap == INF and car.seg + 2 < car.path.size():
@@ -547,12 +598,12 @@ func _step(car: TrafficCar, delta: float) -> void:
 				gap = (t.y - t.x) + a2[0] + 1.0
 	if gap != INF:
 		var free := maxf(gap - config.min_gap_m - car.length_m, 0.0)
-		v_target = minf(v_target, free / car.gap_s)
-		v_target = minf(v_target, sqrt(2.0 * b * free))
+		v_target = _cap(car, v_target, free / car.gap_s, "following")
+		v_target = _cap(car, v_target, sqrt(2.0 * b * free), "following")
 	# Anything in the box ahead: the player cutting in or crossing, a car at an angle.
 	var ahead_obstacle := _obstacle_ahead(car)
 	if ahead_obstacle < INF:
-		v_target = minf(v_target, _v_allowed(0.0, maxf(ahead_obstacle - 3.0, 0.0), b))
+		v_target = _cap(car, v_target, _v_allowed(0.0, maxf(ahead_obstacle - 3.0, 0.0), b), "obstacle")
 	# Stuck watchdog: not moving, not at a red → go away and come back elsewhere.
 	if car.speed < 0.2:
 		car.stuck_s += delta
@@ -564,6 +615,7 @@ func _step(car: TrafficCar, delta: float) -> void:
 		car.brake_check_t -= delta
 		if car.brake_check_t < 0.0:
 			v_target = 0.0
+			car.why = "brake check"
 			if car.brake_check_t < -1.2:
 				car.brake_check_t = _rng.randf_range(15.0, config.brake_check_every_s)
 	# Accelerate or brake toward the target.
@@ -632,6 +684,7 @@ func _holder_elsewhere(holder_id: int, me: TrafficCar) -> bool:
 func _release_claim(car: TrafficCar) -> void:
 	if car.claimed_node >= 0 and _claims.get(car.claimed_node, -1) == car.id:
 		_claims.erase(car.claimed_node)
+		_claim_since.erase(car.claimed_node)
 	car.claimed_node = -1
 
 

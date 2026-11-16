@@ -168,7 +168,7 @@ func _process(_delta: float) -> void:
 		i.steering, i.throttle, i.brake, i.clutch,
 		"keyboard" if i.using_keyboard else ("wheel" if i.wheel_connected else "no input")]
 	if not (i.wheel_connected or i.using_keyboard):
-		_notice.text = "WHEEL DISCONNECTED"
+		_notice.text = "WHEEL DISCONNECTED\nstart the relay on the Mac"
 	elif d.gear == 0 and i.throttle > 0.2:
 		_notice.text = "IN NEUTRAL: SHIFT INTO GEAR"
 	else:

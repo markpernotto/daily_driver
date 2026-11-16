@@ -140,7 +140,10 @@ func _parse_state(p: PackedByteArray) -> void:
 		return
 	var count := p.decode_u8(5)
 	var seq := p.decode_u32(6)
-	if last_seq >= 0 and not _is_newer(seq, last_seq):
+	# Out-of-order packets are dropped, but only while the stream is live: a relay that was
+	# restarted starts its count over, and its first packets would otherwise be refused
+	# until it caught up with the old count (half an hour at 250 Hz).
+	if connected and last_seq >= 0 and not _is_newer(seq, last_seq):
 		packets_dropped += 1
 		return
 	var off := STATE_HEADER_SIZE

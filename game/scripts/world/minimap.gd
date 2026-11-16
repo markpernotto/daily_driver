@@ -1,8 +1,10 @@
 class_name MiniMap
 extends SubViewportContainer
 ## Heading-up bird's-eye map in a screen corner: a second orthographic camera over the car,
-## sharing the drive scene's world. The car marker lives on render layer MARKER_LAYER, which
-## the driving cameras cull.
+## sharing the drive scene's world. The car is the fixed arrow drawn over the middle of the
+## map (yellow with a black edge, so it reads on any road colour and for any colour vision).
+## Route and destination markers live on render layer MARKER_LAYER, which the driving
+## cameras cull.
 
 const MARKER_LAYER := 2
 
@@ -12,10 +14,11 @@ var target: Node3D
 @export var view_size_m: float = 320.0
 @export var camera_height_m: float = 400.0
 @export var margin_px: int = 16
-@export var marker_length_m: float = 14.0
+## The car arrow's height on screen, in map pixels.
+@export var marker_px: float = 26.0
 
 var _cam: Camera3D
-var _marker: MeshInstance3D
+var _marker: Node2D
 
 
 func _ready() -> void:
@@ -37,11 +40,18 @@ func _ready() -> void:
 	_cam.far = camera_height_m * 2.0
 	_cam.set_cull_mask_value(MARKER_LAYER, true)
 	vp.add_child(_cam)
-	_marker = MeshInstance3D.new()
-	_marker.mesh = _arrow_mesh(marker_length_m)
-	_marker.layers = 1 << (MARKER_LAYER - 1)
+	# The arrow: drawn on top of the map (children draw after the container's texture).
+	_marker = Node2D.new()
+	var edge := Polygon2D.new()
+	edge.polygon = _arrow(marker_px + 8.0)
+	edge.color = Color.BLACK
+	_marker.add_child(edge)
+	var fill := Polygon2D.new()
+	fill.polygon = _arrow(marker_px)
+	fill.color = Color(1.0, 0.9, 0.15)
+	_marker.add_child(fill)
 	add_child(_marker)
-	_marker.top_level = true
+	_marker.position = Vector2(size_px, size_px) * 0.5
 
 
 ## Hide the marker layer from a driving camera.
@@ -60,20 +70,10 @@ func _process(_delta: float) -> void:
 	var p := target.global_position
 	# Look straight down with the car's heading as screen-up.
 	_cam.global_transform = Transform3D(Basis.looking_at(Vector3.DOWN, forward), p + Vector3.UP * camera_height_m)
-	_marker.global_transform = Transform3D(Basis.looking_at(forward, Vector3.UP), p + Vector3.UP * 3.0)
+	_marker.position = size * 0.5
 
 
-## Flat triangle in the XZ plane, tip toward -Z, seen from above.
-static func _arrow_mesh(length_m: float) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_normal(Vector3.UP)
-	st.add_vertex(Vector3(0.0, 0.0, -length_m * 0.5))
-	st.add_vertex(Vector3(length_m * 0.3, 0.0, length_m * 0.5))
-	st.add_vertex(Vector3(-length_m * 0.3, 0.0, length_m * 0.5))
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.25, 0.2)
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	st.set_material(mat)
-	return st.commit()
+## Notched arrow pointing up the screen, `h` pixels tall, centred on the origin.
+static func _arrow(h: float) -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(0.0, -h * 0.5), Vector2(h * 0.4, h * 0.5), Vector2(0.0, h * 0.25), Vector2(-h * 0.4, h * 0.5)])

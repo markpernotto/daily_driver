@@ -4,10 +4,16 @@ extends Node3D
 @onready var _car: CarController = $Car
 @onready var _cockpit: Camera3D = $Car/CockpitEye/CockpitCamera
 @onready var _chase: Camera3D = $ChaseCamera
+var _rig: XrRig
 
 
 func _ready() -> void:
 	_cockpit.current = true
+	_rig = XrRig.new()
+	_rig.name = "XrRig"
+	add_child(_rig)
+	if _rig.attach(_car, [$HUD], $Sun):
+		_car.hide_wheels_from(_rig.camera)
 	# Place the vehicle at its own rest height: a 16 t truck spawned with its wheels already
 	# compressed gets launched by the suspension.
 	_car.reset_to(Transform3D.IDENTITY)
@@ -15,7 +21,7 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if _car.input.just_pressed("camera_toggle"):
+	if _car.input.just_pressed("camera_toggle") and not _rig.active:
 		if _chase.current:
 			_cockpit.current = true
 		else:

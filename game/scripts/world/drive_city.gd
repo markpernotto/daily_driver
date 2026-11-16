@@ -17,6 +17,8 @@ extends Node3D
 @export var stuck_tilt_up_y: float = 0.8
 @export var stuck_hint_s: float = 2.0
 @export var stuck_reset_s: float = 7.0
+## Longest the car is held for its tile to load (start, and after a move to a new place).
+@export var ground_wait_s: float = 5.0
 var _stuck_s := 0.0
 var _label_timer: float = 0.0
 var _minimap: MiniMap
@@ -26,8 +28,10 @@ var _rules: RulesEngine
 var _pause: PauseMenu
 var _signals: TrafficSignals
 var _traffic: TrafficManager
+var _signs: SpeedSigns
 var _lesson: Lesson
 var _lesson_pick := false
+var _rig: XrRig
 
 
 func _ready() -> void:
@@ -49,6 +53,10 @@ func _ready() -> void:
 		_car.reset_to(_world.spawn_transform(_world.default_spawn()))
 	_pause = PauseMenu.new()
 	add_child(_pause)
+	_pause.menu_builder = _menu_entries
+	_pause.input = _car.input
+	# The wheel keeps being read while the menu has the tree paused.
+	_car.input.process_mode = Node.PROCESS_MODE_ALWAYS
 	_pause.key_pressed.connect(_on_pause_key)
 	_pause.destination_typed.connect(func(text: String) -> void:
 		if text == "":
@@ -62,10 +70,20 @@ func _ready() -> void:
 		_pause.hide_menu())
 	_minimap = MiniMap.new()
 	_minimap.target = _car
+	if XrRig.wanted():
+		_minimap.size_px = (load(XrRig.CONFIG) as XrConfig).minimap_px
 	_hud.add_child(_minimap)
 	MiniMap.exclude_from(_cockpit)
 	MiniMap.exclude_from(_chase)
 	_car.hide_wheels_from(_cockpit)
+	# VR (or the --xr flat preview): the headset takes the eye and the HUD moves to the dash.
+	_rig = XrRig.new()
+	_rig.name = "XrRig"
+	add_child(_rig)
+	if _rig.attach(_car, [_hud, _pause], $Sun):
+		MiniMap.exclude_from(_rig.camera)
+		_car.hide_wheels_from(_rig.camera)
+		_pause.show_keys = false  # no keyboard in a headset
 	_nav = Navigator.new()
 	add_child(_nav)
 	_voice = VoiceGuide.new()
@@ -81,6 +99,9 @@ func _ready() -> void:
 	_traffic = TrafficManager.new()
 	add_child(_traffic)
 	_traffic.setup(_world, _nav.graph, _signals, _car, load("res://resources/traffic.tres"))
+	_signs = SpeedSigns.new()
+	add_child(_signs)
+	_signs.setup(_world, _car, load("res://resources/signs.tres"))
 	_rules = RulesEngine.new()
 	add_child(_rules)
 	_rules.signals = _signals
@@ -94,13 +115,27 @@ func _ready() -> void:
 		if spoken:
 			_voice.say(text.split("   ")[0].capitalize(), true))
 	print("rules: logging to %s" % _rules.log.path)
+	if _rig.active:
+		# Frame rate into the drive's own record, so a headset run can be judged afterwards.
+		_rig.fps_sampled.connect(func(fps: float, seconds: float, stalls: int, longest_ms: int) -> void:
+			_rules.log.write({"type": "xr_fps", "fps": snappedf(fps, 0.1), "seconds": snappedf(seconds, 0.1),
+				"stalls": stalls, "longest_stall_ms": longest_ms,
+				"tiles": _world._loaded.size(), "traffic": _traffic.describe(), "where": _rig.describe()}))
 	_car.reset_requested.connect(func() -> void:
 		_car.reset_to(_world.nearest_road_transform(_car.global_position)))
 	if Session.lesson_path != "":
 		_start_lesson(Session.lesson_path)
-	# Let the first tiles load before physics drops the car.
+	# Hold the car until the ground under it is in (tiles load on a thread).
+	await _hold_for_ground()
+
+
+## Freeze the car until its tile is placed with collision, or ground_wait_s at most.
+func _hold_for_ground() -> void:
 	_car.freeze = true
-	await get_tree().create_timer(0.5).timeout
+	var waited := 0.0
+	while not _world.ground_ready(_car.global_position) and waited < ground_wait_s:
+		waited += get_process_delta_time()
+		await get_tree().process_frame
 	_car.freeze = false
 
 
@@ -139,12 +174,14 @@ func _end_lesson() -> void:
 func _physics_process(_delta: float) -> void:
 	if not _car.is_inside_tree() or get_tree().paused:
 		return  # scene is being torn down, or the pause menu is up
-	if _car.input.just_pressed("camera_toggle"):
+	if _car.input.just_pressed("camera_toggle") and not _rig.active:  # no chase view in a headset
 		if _chase.current:
 			_cockpit.current = true
 		else:
 			_chase.current = true
-	if _car.input.just_pressed("menu"):
+	# In a headset the view button opens the menu too: there is no other view to switch
+	# to, and not every wheel profile has a menu button.
+	if _car.input.just_pressed("menu") or (_rig.active and _car.input.just_pressed("camera_toggle")):
 		_car.input.clear_edges()  # else this same press re-opens the menu on resume
 		_pause.show_menu(_session_summary())
 	_watch_stuck(_delta)
@@ -208,6 +245,7 @@ func _start_at_position(pos: Vector3, name: String = "") -> bool:
 	_car.reset_to(Transform3D(Basis.looking_at(dir, Vector3.UP), (hit["point"] as Vector3) + Vector3.UP * 0.6))
 	var label := name if name != "" else str(hit["edge"].get("name", "the road"))
 	_hud.call("toast", "Starting at %s" % label)
+	_hold_for_ground()
 	return true
 
 
@@ -227,6 +265,110 @@ func _open_map(mode: String) -> void:
 			_start_at_position(pos, name)
 		_pause.hide_menu())
 	picker.cancelled.connect(func() -> void: _pause.set_picker_open(false))
+
+
+## The pause menu's list. Each entry is [label, action]; actions that change a setting
+## re-show the menu so the label updates and the cursor stays put.
+func _menu_entries() -> Array:
+	var again := func() -> void: _pause.show_menu(_session_summary())
+	var entries := [
+		["Keep driving", func() -> void:
+			_car.input.clear_edges()
+			_pause.hide_menu()],
+		["Put me back on the road", func() -> void:
+			_car.reset_to(_world.nearest_road_transform(_car.global_position))
+			_pause.hide_menu()],
+		["Start somewhere else  (pick a street)", func() -> void:
+			_show_streets("START AT", func(sp: Dictionary) -> void:
+				var p: Array = sp["position"]
+				_start_at_position(Vector3(p[0], p[1], p[2]), str(sp["name"]))
+				_pause.hide_menu())],
+		["Drive to  (pick a street)", func() -> void:
+			_show_streets("DRIVE TO", func(sp: Dictionary) -> void:
+				var p: Array = sp["position"]
+				if not _nav.set_destination_position(Vector3(p[0], p[1], p[2]), str(sp["name"])):
+					_hud.call("toast", "Can't find a route to %s" % str(sp["name"]))
+				_pause.hide_menu())],
+		["Random destination", func() -> void:
+			_nav.pick_destination()
+			_pause.hide_menu()],
+		["Free drive  (no destination, no directions)", func() -> void:
+			_end_lesson()
+			_nav.clear_destination()
+			_hud.call("toast", "Free drive")
+			_pause.hide_menu()],
+		["Lessons", func() -> void: _show_lessons()],
+		["Traffic: %s  (next)" % _traffic.preset_name, func() -> void:
+			_traffic.cycle_density()
+			_refresh_traffic_label()
+			again.call()],
+		["Drivers: %s  (next)" % _traffic.skill_name, func() -> void:
+			_traffic.cycle_skill()
+			_refresh_traffic_label()
+			again.call()],
+		["Other cars: %s  (switch)" % ("solid" if _traffic.config.solid else "ghost, drive through them"), func() -> void:
+			_traffic.set_solid(not _traffic.config.solid)
+			_refresh_traffic_label()
+			again.call()],
+		["Vehicle: %s  (next, stay here)" % (Session.vehicle.display_name if Session.vehicle else "?"), func() -> void:
+			Session.cycle_vehicle()
+			Session.resume_transform = _car.global_transform
+			Session.has_resume = true
+			_pause.hide_menu()
+			get_tree().reload_current_scene()],
+	]
+	if Session.city_ids.size() > 1:
+		entries.append(["City: %s  (next)" % _world.city_name(), func() -> void:
+			Session.cycle_city()
+			Session.has_resume = false
+			Session.lesson_path = ""
+			_pause.hide_menu()
+			get_tree().reload_current_scene()])
+	if not _rig.active:
+		entries.append(["Main menu", func() -> void:
+			Session.lesson_path = ""
+			_pause.hide_menu()
+			get_tree().change_scene_to_file("res://scenes/menu.tscn")])
+	entries.append(["Quit", func() -> void: get_tree().quit()])
+	return entries
+
+
+## Streets by first letter, then the street: `on_pick` gets the spawn entry.
+func _show_streets(title: String, on_pick: Callable) -> void:
+	var by_letter := {}
+	for sp: Dictionary in _world.spawns():
+		var name := str(sp["name"])
+		if name == "":
+			continue
+		var letter := name.substr(0, 1).to_upper()
+		if not by_letter.has(letter):
+			by_letter[letter] = {}
+		(by_letter[letter] as Dictionary)[name] = sp  # one entry per street name
+	var letters := by_letter.keys()
+	letters.sort()
+	var entries := [["Back", func() -> void: _pause.show_menu(_session_summary())]]
+	for letter: String in letters:
+		var streets: Dictionary = by_letter[letter]
+		entries.append(["%s  (%d streets)" % [letter, streets.size()], func() -> void:
+			var names := streets.keys()
+			names.sort()
+			var inner := [["Back", func() -> void: _show_streets(title, on_pick)]]
+			for name: String in names:
+				inner.append([name, on_pick.bind(streets[name])])
+			_pause.show_list(title + "   " + letter, inner)])
+	_pause.show_list(title + "   pick the first letter", entries)
+
+
+func _show_lessons() -> void:
+	var entries := [["Back", func() -> void: _pause.show_menu(_session_summary())]]
+	for path: String in Session.lesson_paths(_world.city):
+		var spec := load(path) as LessonSpec
+		if spec == null:
+			continue
+		entries.append(["%s  (%s)" % [spec.title, spec.mode], func() -> void:
+			_pause.hide_menu()
+			_start_lesson(path)])
+	_pause.show_list("LESSONS", entries)
 
 
 func _refresh_traffic_label() -> void:
@@ -320,7 +462,9 @@ func _on_pause_key(key: int) -> void:
 			_pause.hide_menu()
 			get_tree().reload_current_scene()
 		KEY_C:
-			if _chase.current:
+			if _rig.active:
+				pass  # the headset is the only view in VR
+			elif _chase.current:
 				_cockpit.current = true
 			else:
 				_chase.current = true

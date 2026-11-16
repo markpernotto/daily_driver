@@ -21,6 +21,8 @@ game/export/
 
 # Godot OpenXR Vendors plugin is vendored at setup time, not committed
 game/addons/godotopenxrvendors/
+# The Mac's calibrated wheel profile, copied in by game/tools/quest.sh for the Quest build
+game/input_profile.json
 
 # OS / editor
 .DS_Store

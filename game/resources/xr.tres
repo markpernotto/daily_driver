@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="XrConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/xr/xr_config.gd" id="1_xr"]
+
+[resource]
+script = ExtResource("1_xr")
+target_refresh_rate = 72.0
+shadows = false
+dash_pixels = Vector2i(1400, 700)
+show_steering_wheel = false
+minimap_px = 400
+recenter_after_s = 1.5
+fps_log_interval_s = 10.0

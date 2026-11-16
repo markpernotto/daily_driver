@@ -15,7 +15,7 @@ signal reset_requested
 
 var drivetrain: Drivetrain
 var speed_mps: float = 0.0
-var _steering_wheel: MeshInstance3D
+var _steering_wheel: Node3D  # the spinning part of the cockpit wheel
 var wheel_angle_deg: float = 0.0  # physical wheel angle, for the cockpit wheel mesh
 var _spawn: Transform3D
 
@@ -76,7 +76,7 @@ func _apply_geometry() -> void:
 	var body: MeshInstance3D = $Body
 	(body.mesh as BoxMesh).size = Vector3(spec.width_m, body_h, body_len)
 	body.position = Vector3(0.0, body_mid, cabin_rear_z + body_len * 0.5)
-	var cab_floor := spec.hood_top()
+	var cab_floor := spec.sill_height()
 	var cabin_h := spec.roof_m - cab_floor
 	var cabin: MeshInstance3D = $Cabin
 	(cabin.mesh as BoxMesh).size = Vector3(spec.width_m * 0.88, cabin_h, spec.cabin_length_m)
@@ -120,10 +120,11 @@ func _build_trim(body_mat: StandardMaterial3D) -> void:
 	var hood_len := maxf(cabin_front_z - nose_z, 0.2)
 	var top := spec.hood_top()
 	var hood_drop := clampf(spec.hood_drop_m, 0.05, top - spec.ground_clearance_m - 0.1)
-	# Cab floor: the doors and sills under the cabin, up to the hood line.
+	# Cab floor: the doors and sills under the cabin, up to the sill line (the hood line
+	# unless the spec lowers it).
 	var floor := MeshInstance3D.new()
 	var flb := BoxMesh.new()
-	var floor_h := top - spec.ground_clearance_m
+	var floor_h := spec.sill_height() - spec.ground_clearance_m
 	flb.size = Vector3(w, floor_h, spec.cabin_length_m)
 	floor.mesh = flb
 	floor.material_override = body_mat
@@ -147,7 +148,64 @@ func _build_trim(body_mat: StandardMaterial3D) -> void:
 	hood.rotation_degrees = Vector3(0.0, 90.0, 0.0)
 	hood.position = Vector3(0.0, spec.local_y(top - hood_drop * 0.5), nose_z + hood_len * 0.5)
 	trim.add_child(hood)
-	_steering_wheel = null
+	_build_cockpit()
+
+
+## The steering wheel the driver sees: a rim, three spokes and a hub on a tilted column in
+## front of the eye, spun by the real wheel's angle in _physics_process. Positions come from
+## the CarSpec "Cockpit" group so a truck's wheel is bigger and flatter than a sedan's.
+func _build_cockpit() -> void:
+	var eye: Node3D = $CockpitEye
+	var old := eye.get_node_or_null("SteeringWheel")
+	if old:
+		old.free()
+	var pivot := Node3D.new()
+	pivot.name = "SteeringWheel"
+	pivot.position = Vector3(0.0, -spec.steering_wheel_below_eye_m, -spec.steering_wheel_reach_m)
+	pivot.rotation_degrees = Vector3(spec.steering_wheel_tilt_deg, 0.0, 0.0)
+	eye.add_child(pivot)
+	var spin := Node3D.new()
+	spin.name = "Spin"
+	pivot.add_child(spin)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = spec.steering_wheel_color
+	var r := spec.steering_wheel_radius_m
+	var tube := 0.017
+	var rim := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = r - tube
+	torus.outer_radius = r + tube
+	torus.rings = 36
+	torus.ring_segments = 10
+	rim.mesh = torus
+	rim.material_override = mat
+	rim.rotation_degrees = Vector3(90.0, 0.0, 0.0)  # torus axis along the column
+	spin.add_child(rim)
+	var hub := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = r * 0.25
+	cyl.bottom_radius = r * 0.25
+	cyl.height = 0.05
+	cyl.radial_segments = 16
+	hub.mesh = cyl
+	hub.material_override = mat
+	hub.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	spin.add_child(hub)
+	# Spokes: a bar across (left and right at nine and three o'clock) and one down to six.
+	var across := MeshInstance3D.new()
+	var bar := BoxMesh.new()
+	bar.size = Vector3(2.0 * r * 0.92, tube * 1.6, tube * 1.2)
+	across.mesh = bar
+	across.material_override = mat
+	spin.add_child(across)
+	var down := MeshInstance3D.new()
+	var post := BoxMesh.new()
+	post.size = Vector3(tube * 1.6, r * 0.92, tube * 1.2)
+	down.mesh = post
+	down.material_override = mat
+	down.position = Vector3(0.0, -r * 0.46, 0.0)
+	spin.add_child(down)
+	_steering_wheel = spin
 
 
 func _physics_process(delta: float) -> void:
@@ -158,7 +216,8 @@ func _physics_process(delta: float) -> void:
 	var steer_deg := clampf(wheel_angle_deg / spec.steering_ratio, -spec.max_steer_deg, spec.max_steer_deg)
 	steering = deg_to_rad(-steer_deg)  # Godot: positive steering turns left
 	if _steering_wheel:
-		_steering_wheel.rotation_degrees = Vector3(65.0, 0.0, -wheel_angle_deg)
+		# Clockwise from the seat (steering right) is a negative turn about the column's +Z.
+		_steering_wheel.rotation_degrees = Vector3(0.0, 0.0, -wheel_angle_deg)
 	# Drivetrain.
 	var driven := [$WheelRL, $WheelRR]
 	var wheel_rpm := 0.0
