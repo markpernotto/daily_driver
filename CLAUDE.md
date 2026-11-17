@@ -7,7 +7,8 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
 
 ## Hard constraints
 - No Google Maps data, ever. Map data is OpenStreetMap (ODbL) + USGS 3DEP (public domain).
-- No Windows, no PC VR streaming. The Quest build is self-contained.
+- No PC VR streaming. The Quest build is self-contained. A flat-screen Windows build is
+  wanted (Mark, 2026-11-16; not started, see `docs/setup-quest.md` section 7).
 - The game never touches the network at runtime, except the LAN input relay.
 - Never hard-code device names or axis indices. All bindings come from the calibrated input
   profile at `user://input_profile.json`.
@@ -65,7 +66,8 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   CarSpec resources in `resources/vehicles/` (sedan, suv, transit_van, semi_tractor,
   dump_truck); one car scene is shaped from the spec at load. First person is the default
   view. Mobile renderer. Physics at 90 Hz. Two export targets:
-  Quest (Android, OpenXR, Meta vendor plugin) and macOS (flat-screen, reads wheel directly).
+  Quest (Android, OpenXR, Meta vendor plugin) and macOS (flat-screen, reads wheel directly);
+  a Windows flat-screen target is planned.
 - `docs/` spec, protocol, setup notes.
 
 ## Conventions
@@ -111,7 +113,13 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   (`_segment_on_edge`), never `Array.find` on one id: roundabouts are closed loops and
   472 Bend edges repeat a node, and the old lookup had cars queuing behind phantoms.
   Roundabout nodes take no junction claims; claims time out when the holder sits still.
-  Each `TrafficCar.why` names what last capped its speed.
+  Each `TrafficCar.why` names what last capped its speed. Cars think at `think_hz` (15,
+  staggered) and move every tick; 90 Hz thinking for 45 cars cost 33 ms a frame on the
+  Quest. A car within `player_clear_m` of the player is removed. `on_fps` thins traffic
+  on low frame rates. `tools/traffic_bench.gd` measures ms per tick.
+- Telemetry: `DriveTelemetry` writes `perf` and `jolt` events to the session log;
+  `game/tools/drive_report.py <file|dir>` or `quest.sh report` reads them. Check the report
+  and logcat `VrApi` lines (GPU vs CPU ms) before guessing at a headset slowdown.
 - Road signs: `scripts/world/speed_signs.gd` (`SpeedSigns`) plans one limit sign per
   travel direction where an edge's limit differs from every other edge at its entry node,
   plus one every `spacing_m`, and a stop or yield sign on every approach a graph control

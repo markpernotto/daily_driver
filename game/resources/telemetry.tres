@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="TelemetryConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/telemetry_config.gd" id="1_telemetry"]
+
+[resource]
+script = ExtResource("1_telemetry")
+interval_s = 10.0
+stall_ms = 50
+sleep_gap_ms = 10000
+jolt_mps2 = 8.0
+jolt_cooldown_s = 1.0
+ride_min_speed_mps = 3.0

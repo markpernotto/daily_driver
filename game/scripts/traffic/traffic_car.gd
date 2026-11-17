@@ -21,6 +21,7 @@ var path_pts: PackedVector3Array = PackedVector3Array()  # lane-offset points pe
 var seg: int = 0            # index into path of the segment start
 var s: float = 0.0          # distance along the current segment
 var speed: float = 0.0
+var v_target: float = 0.0   # speed the last think settled on; _move steers toward it
 var edge_index: int = -1    # edge of the current segment
 var edge_dir: int = 1
 var heading: Vector3 = Vector3.FORWARD

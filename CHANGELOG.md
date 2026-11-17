@@ -540,6 +540,25 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   speed. The speed readout and the report card got outlines too (white on sky before).
   `tools/dash_shot.gd` saves the dash panel as a PNG from the flat preview, which is how
   these were checked without the headset on.
+- Docs pass (2026-11-16, end of day): `docs/setup-quest.md` gained the everyday wiring-in
+  routine (relay hot-plug means no order to follow, no cable needed to drive), `mirror`
+  and `shot` in the command table, the real package name, and a note that a flat-screen
+  Windows build is now wanted (Mark); README, spec and CLAUDE.md say the same. PC VR
+  streaming stays out.
+- Mark's 18 minute drive (2026-11-17): 72 fps until traffic went to heavy, then 27 to
+  45 fps with about 1,200 stalls, ending in a flat navy view in both eyes while parked.
+  The headset trace showed the GPU at 10 ms a frame and the main thread at 33 ms: 45 cars
+  re-planning at 90 Hz. The navy was a traffic car's paint; one sat inside the player's
+  car and the stuck rule skipped cars near the player. Fixes: cars decide at `think_hz`
+  (15, staggered) and move every tick (heavy traffic 2.6 to 1.1 ms a tick on the Mac,
+  `tools/traffic_bench.gd`); cars within `player_clear_m` of the player are removed; a
+  frame rate guard thins traffic after two samples under 60 fps, with a toast.
+- Drive telemetry: `DriveTelemetry` writes `perf` (fps, stalls, process/physics/traffic
+  ms, cars, tiles, memory, ride roughness) every 10 s and a `jolt` event with road and
+  position for each bump, flat or in VR. `tools/drive_report.py` or `quest.sh report`
+  prints the minute table, traffic changes, bumpiest roads and infractions by road.
+- Bench lesson: a headset woken on the desk loses tracking and shows "Finding position
+  in room", which swallows adb key events until someone wears it.
 - Still open for Phase 4: Mark's 15 minute drive, railway crossings (railways are not
   fetched yet; see the Cannonball notes), the hood and dash against his seat, and
   the main menu in the headset (the drive starts straight into the selected city, so the

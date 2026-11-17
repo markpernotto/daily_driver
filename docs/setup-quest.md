@@ -31,26 +31,49 @@ Create two presets in Project → Export (they are saved to `game/export_presets
 **Quest (Android)**
 - Gradle build: on. Architectures: arm64-v8a only. Min SDK 29, Target SDK 32 or higher.
 - XR Features → XR Mode: OpenXR. Hand tracking: none. Passthrough: none.
-- Plugins → Meta: on. Immersive mode: on. Package: `com.pernotto.benddrive` (or yours).
-- Launcher icon optional. Use "One-click deploy" with "Deploy with remote debug" to install.
+- Plugins → Meta: on. Immersive mode: on. Package: `com.facetbuild.benddrive`.
+- Launcher icon optional. Deploy with `game/tools/quest.sh` (section 5), not the editor's
+  one-click deploy: the script copies the wheel calibration into the build first.
 
 **macOS (flat-screen)**
 - Default macOS preset. The wheel is read directly through Godot's joypad API; the relay is not
   needed. Godot caps joypads at 10 axes, so if a pedal axis is missing, run the relay locally
   and the input debug scene will show it on the relay side too.
 
-## 5. Build, install and run in one command (Phase 4)
+## 5. Every day: wiring in
+
+Nothing has to happen in a particular order.
+
+1. Plug the wheel (pedals come with it) and the shifter into the Mac. Either can be plugged
+   in late: the relay re-opens devices whenever the count changes.
+2. In a terminal: `cd ~/Code/daily_driver/relay && uv run relay`. It lists the devices it
+   sees and keeps running; leave that window open. Ctrl-C stops it.
+3. Put the headset on, same Wi-Fi as the Mac, and start Bend Drive from the library. The
+   dash says "WHEEL DISCONNECTED" until the first packets arrive, then clears.
+4. No USB cable is needed to drive. Plug the headset in only to install a build, pull
+   logs or take screenshots; accept the USB debugging prompt if the headset shows one.
+
+After recalibrating the pedals or buttons on the Mac (C on the main menu), run
+`game/tools/quest.sh build` then `game/tools/quest.sh install` so the headset gets the new
+profile: the build copies `user://input_profile.json` in, and the headset uses that copy
+when it has no profile of its own.
+
+## 6. Build, install, run, watch (Phase 4)
 ```
 game/tools/quest.sh            build the apk, install it, start it, show its log
-game/tools/quest.sh build      export only (copies the Mac's wheel profile into the build)
-game/tools/quest.sh install    install the last apk and start it
+game/tools/quest.sh build      export only, a few minutes (copies the Mac's wheel profile into the build)
+game/tools/quest.sh install    install the last apk (needs about 2 GB free on the headset) and start it
 game/tools/quest.sh run        start the installed app and show its log
 game/tools/quest.sh log        show the log (Ctrl-C to stop); saved to game/export/quest_logs/
-game/tools/quest.sh fps        frame-rate summary of the newest saved log (average, lowest, samples under 72)
+game/tools/quest.sh fps        frame-rate summary of the newest saved log (average, lowest, samples under 72, stalls)
 game/tools/quest.sh sessions   copy the headset's drive records (rules, lessons, fps) to game/export/quest_sessions/
+game/tools/quest.sh report     pull the drive records and print the newest drive's report (frame rate, traffic, bumps, rules)
+game/tools/quest.sh mirror     show the headset's view live on the Mac (brew install scrcpy once)
+game/tools/quest.sh shot       save a screenshot of the headset's view to game/export/quest_logs/ and open it
 game/tools/quest.sh awake      headset acts as if worn (bench tests with it on the desk)
 game/tools/quest.sh asleep     undo that
 ```
+The headset needs the USB cable (or `adb connect` over Wi-Fi, section 2) for all of these.
 The headset boots straight into the selected city (Bend; the preset's exclude filter
 leaves the other cities out of the APK). The log prints `xr: N fps` every 10 s and the same samples go into the drive's session
 record on the headset as `xr_fps` events, so no screenshots are needed. If adb
@@ -64,10 +87,11 @@ juddered); 90 Hz blanks the view on this Godot (each eye a single flat colour), 
 In the headset the wheel's menu button (or the view button) opens the pause menu on the
 dash: the indicator buttons move the cursor, the horn chooses. From there you can start
 somewhere else, set a destination, change vehicle or city, and change the traffic.
-`game/tools/quest.sh mirror` shows the headset's view on the Mac (install scrcpy once with
-`brew install scrcpy`; the script hands it the SDK's adb); `quest.sh shot` saves a
-screenshot. No shifter plugged in: the menu's "Gear" entry switches between drive and
-reverse.
+`game/tools/quest.sh mirror` opens a window on the Mac with the headset's view (one eye,
+a second or so behind; install scrcpy once with `brew install scrcpy`, the script hands it
+the SDK's adb). `quest.sh shot` saves one frame of both eyes. No shifter plugged in: the
+menu's "Gear" entry switches between drive and reverse. The dash lists the streets coming
+up on your road with their side, so you know what you are about to pass.
 
 When something looks wrong in the headset:
 - `game/tools/quest.sh log` and read the `xr:` lines: every 10 s one says where the car
@@ -92,9 +116,16 @@ When something looks wrong in the headset:
 - Bench testing with the headset on the desk: `quest.sh awake` keeps it rendering; the
   app launches on its own once any dialog is gone.
 
-## 6. Phase 0 checklist
+## 7. Windows build (planned, Mark 2026-11-16)
+A flat-screen Windows export is wanted so the sim runs on a PC without the Mac. Not
+started. Godot's Windows export templates and a `Windows Desktop` preset do the build;
+the game would read the wheel directly through Godot's joypad API as the Mac build does,
+or the relay (PySDL2, portable) could run on the PC. PC VR streaming is still out of
+scope. See the spec's "Hardware and platform".
+
+## 8. Phase 0 checklist
 1. Mac: open the project, press Play. Boot picks the input debug scene. Move every control.
-   Record axis/button indices for the T248 and TH8A in `docs/hardware-notes.md`.
+   Record axis/button indices for the T248 and TH8A in `CLAUDE.md` under "Hardware".
 2. Mac: `cd relay && uv run relay --monitor`. The debug scene's RELAY section should show both
    devices within a second (beacon on udp/47800).
 3. Quest: export and deploy. Boot picks the XR smoke scene: floor, cube, status label with

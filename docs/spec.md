@@ -27,7 +27,8 @@ layout and elevation, plus real controls, plus real traffic rules.
 - No AI traffic or pedestrians in v1. Rules enforcement starts with the player's own behavior
   against static controls; interacting traffic is a later phase.
 - No photoreal textures, weather or day/night cycle.
-- No multiplayer, no PC VR streaming.
+- No multiplayer, no PC VR streaming. (A flat-screen Windows build was added to the plan
+  on 2026-11-16; it is not VR.)
 - No realistic tire model; arcade-plausible physics is the bar.
 
 ## Rules enforcement and driver education (added Oct 31, 2026)
@@ -61,7 +62,8 @@ Keep the session log format simple JSON so either is possible later.
 
 The sim runs natively on the Quest 3 as a standalone app. The wheel, pedals and shifter plug
 into the Mac, and a small relay app streams their state to the Quest over local Wi-Fi. No
-Windows PC is involved, and the low-poly look is what makes standalone rendering feasible.
+PC is involved in VR, and the low-poly look is what makes standalone rendering feasible. A
+flat-screen Windows build is planned (2026-11-16) so the sim also runs on a PC without the Mac.
 
 | Component | Role | Connection |
 | --- | --- | --- |
@@ -74,9 +76,10 @@ Windows PC is involved, and the low-poly look is what makes standalone rendering
 
 Constraints:
 
-- No Windows and no PC VR streaming. The Quest build must be self-contained.
-- One Godot project, two export targets: Quest (Android, OpenXR, Meta vendor plugin) and macOS
-  (flat-screen, reads the wheel directly, no relay needed).
+- No PC VR streaming. The Quest build must be self-contained.
+- One Godot project, two export targets today: Quest (Android, OpenXR, Meta vendor plugin) and
+  macOS (flat-screen, reads the wheel directly, no relay needed). A third, Windows flat-screen,
+  is planned; the relay is portable Python, so it can also feed a PC if direct reading falls short.
 - Input relay: a small macOS app reads raw axes and buttons through SDL and sends them as UDP
   packets at 250 Hz or more. Each packet carries a sequence number, timestamp, raw axes and raw
   buttons. Calibration stays in the game, so the relay stays dumb.

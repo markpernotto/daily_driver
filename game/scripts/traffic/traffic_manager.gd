@@ -6,6 +6,9 @@ extends Node3D
 ## uncontrolled junctions. Density and the share of erratic drivers come from
 ## TrafficConfig presets.
 
+## The frame rate guard thinned the traffic to this many cars.
+signal thinned(cars: int)
+
 const UP := Vector3.UP
 
 var config: TrafficConfig
@@ -33,6 +36,12 @@ var _rng := RandomNumberGenerator.new()
 var _spawn_timer := 0.0
 var _target_cars := 0
 var _erratic_share := 0.0
+var _tick := 0
+var _busy_usec := 0
+var _busy_ticks := 0
+var _low_fps_windows := 0
+## -1 when the frame rate guard has not stepped in.
+var thinned_to := -1
 
 
 func setup(tile_world: TileWorld, road_graph: RoadGraph, traffic_signals: TrafficSignals, driver: Node3D, cfg: TrafficConfig) -> void:
@@ -73,6 +82,8 @@ func set_density(index: int) -> void:
 	var p: Dictionary = config.density_presets[config.density_index]
 	preset_name = str(p["name"])
 	_target_cars = int(p["cars"])
+	thinned_to = -1
+	_low_fps_windows = 0
 	if _target_cars == 0:
 		for c in cars:
 			c.queue_free()
@@ -106,7 +117,36 @@ func cycle_skill() -> String:
 
 
 func describe() -> String:
-	return "%s, %s, %s" % [preset_name, skill_name, "solid" if config.solid else "ghost"]
+	var name := preset_name if thinned_to < 0 else "%s thinned to %d" % [preset_name, thinned_to]
+	return "%s, %s, %s" % [name, skill_name, "solid" if config.solid else "ghost"]
+
+
+## Physics ticks between one car's decisions.
+func think_every() -> int:
+	return maxi(1, roundi(float(Engine.physics_ticks_per_second) / maxf(config.think_hz, 1.0)))
+
+
+## Average milliseconds this manager spent per physics tick since the last call.
+func busy_ms() -> float:
+	var ms := 0.001 * _busy_usec / _busy_ticks if _busy_ticks > 0 else 0.0
+	_busy_usec = 0
+	_busy_ticks = 0
+	return ms
+
+
+## Frame rate guard, fed by DriveTelemetry: two low samples in a row thin the traffic.
+func on_fps(fps: float) -> void:
+	if fps >= config.throttle_below_fps or _target_cars <= config.throttle_min_cars:
+		_low_fps_windows = 0
+		return
+	_low_fps_windows += 1
+	if _low_fps_windows < 2:
+		return
+	_low_fps_windows = 0
+	_target_cars = maxi(config.throttle_min_cars, int(_target_cars * config.throttle_factor))
+	thinned_to = _target_cars
+	print("traffic: %.0f fps, thinned to %d cars" % [fps, _target_cars])
+	thinned.emit(_target_cars)
 
 
 # ---------------------------------------------------------------- spawning
@@ -114,24 +154,44 @@ func describe() -> String:
 func _physics_process(delta: float) -> void:
 	if player == null or not player.is_inside_tree() or not config.enabled:
 		return
+	var t0 := Time.get_ticks_usec()
 	_spawn_timer -= delta
 	if _spawn_timer <= 0.0:
 		_spawn_timer = 0.3
 		_maintain_population()
-	_index_lanes()
+	# Decisions run at think_hz per car, staggered by id so every tick does a share of
+	# them; the lane index they read is rebuilt at the same rate. Movement is every tick.
+	_tick += 1
+	var every := think_every()
+	if _tick % every == 0:
+		_index_lanes()
+	var dt_think := delta * every
 	for car in cars:
-		_step(car, delta)
+		if (car.id + _tick) % every == 0:
+			_think(car, dt_think)
+		_move(car, delta)
+	_busy_usec += Time.get_ticks_usec() - t0
+	_busy_ticks += 1
 
 
 func _maintain_population() -> void:
 	var p := player.global_position
 	for i in range(cars.size() - 1, -1, -1):
 		var c := cars[i]
-		var stuck := c.stuck_s > config.stuck_despawn_s and not c.waiting_red and c.global_position.distance_to(p) > 40.0
-		if c.global_position.distance_to(p) > config.despawn_radius_m or c.age > 600.0 or stuck:
+		var d := c.global_position.distance_to(p)
+		var stuck := c.stuck_s > config.stuck_despawn_s and not c.waiting_red and d > 40.0
+		if d > config.despawn_radius_m or d < config.player_clear_m or c.age > 600.0 or stuck:
 			_release_claim(c)
 			c.queue_free()
 			cars.remove_at(i)
+	# Thinned by the frame rate guard: the farthest cars go first.
+	if cars.size() > _target_cars:
+		cars.sort_custom(func(a: TrafficCar, b: TrafficCar) -> bool:
+			return a.global_position.distance_squared_to(p) < b.global_position.distance_squared_to(p))
+		while cars.size() > _target_cars:
+			var far: TrafficCar = cars.pop_back()
+			_release_claim(far)
+			far.queue_free()
 	var tries := 0
 	while cars.size() < _target_cars and tries < 6:
 		tries += 1
@@ -485,11 +545,10 @@ static func _cap(car: TrafficCar, v: float, cap: float, why: String) -> float:
 
 # ---------------------------------------------------------------- driving
 
-func _step(car: TrafficCar, delta: float) -> void:
-	car.age += delta
-	if car.path.size() - car.seg < 4:
-		_extend_path(car)
-		_rebuild_lane_points(car)
+## Decide the speed to aim for: limit, turns, lights, stops, roundabout gaps, junction
+## turns, the car ahead, anything in the box ahead. `delta` is the time since this car
+## last thought (think_every ticks), used by its timers.
+func _think(car: TrafficCar, delta: float) -> void:
 	if car.path.size() < 2 or car.seg >= car.path.size() - 1:
 		return
 	var ei := car.edge_index
@@ -618,6 +677,19 @@ func _step(car: TrafficCar, delta: float) -> void:
 			car.why = "brake check"
 			if car.brake_check_t < -1.2:
 				car.brake_check_t = _rng.randf_range(15.0, config.brake_check_every_s)
+	car.v_target = v_target
+
+
+## Every physics tick: extend the path when it runs short, steer the speed toward the
+## last decision, advance along the lane, release junction claims, place the body.
+func _move(car: TrafficCar, delta: float) -> void:
+	car.age += delta
+	if car.path.size() - car.seg < 4:
+		_extend_path(car)
+		_rebuild_lane_points(car)
+	if car.path.size() < 2 or car.seg >= car.path.size() - 1:
+		return
+	var v_target := car.v_target
 	# Accelerate or brake toward the target.
 	if v_target > car.speed:
 		car.speed = minf(car.speed + config.accel_mps2 * delta, v_target)

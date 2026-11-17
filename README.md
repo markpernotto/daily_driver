@@ -74,10 +74,13 @@ game/tools/quest.sh
 ```
 
 That builds the app, installs it, starts it and shows its log. The headset goes straight
-into Bend. The wheel stays plugged into the Mac: run `cd relay && uv run relay` and the
-headset picks it up over Wi-Fi (if it does not, its Wi-Fi address goes in
-`relay/config.toml` under `manual_peers`). Speed, road, directions and the corner map sit
-on a panel in the dash. The wheel's recenter button puts your head back in the seat; the
+into Bend. After that first install the cable can come off: every day it is just the
+wheel and shifter into the Mac (any order, any time), `cd relay && uv run relay` in a
+terminal, and the headset picks the wheel up over Wi-Fi (if it does not, its Wi-Fi address
+goes in `relay/config.toml` under `manual_peers`). `game/tools/quest.sh mirror` shows the
+headset's view in a window on the Mac and `quest.sh shot` saves a screenshot; both need the
+cable. Speed, road, the streets coming up and which side they are on, directions and the
+corner map sit on a panel in the dash. The wheel's recenter button puts your head back in the seat; the
 view also recenters by itself a moment after the app starts. The shifter is optional:
 without it the car is an automatic in Drive. On the Mac, the game is unchanged, and the
 wheel in the cockpit is drawn there only (in the headset the real one is in your hands).
@@ -104,8 +107,8 @@ other cars that obey the same rules, in four density and skill presets; roundabo
 and assessments with a score card.
 
 The Quest 3 build drives Bend in the headset at 72 Hz with the HUD on the dash and the
-pause menu on the wheel's buttons. Next, in order: a manual transmission mode with clutch, the
-Cannonball road-trip mode, and scripted hazard scenarios. The full plan and the acceptance test for each phase are in
+pause menu on the wheel's buttons. Next, in order: a manual transmission mode with clutch, a
+flat-screen Windows build, the Cannonball road-trip mode, and scripted hazard scenarios. The full plan and the acceptance test for each phase are in
 `docs/spec.md`; the history is in `CHANGELOG.md`.
 
 ## Parts

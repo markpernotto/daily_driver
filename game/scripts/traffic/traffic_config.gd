@@ -27,6 +27,19 @@ extends Resource
 @export var obstacle_half_width_m: float = 2.3
 ## A car that has not moved this long with no red light ahead is removed and respawned.
 @export var stuck_despawn_s: float = 20.0
+## Cars decide their speed (lights, gaps, turns, obstacles) this many times a second,
+## staggered so a share of them thinks each physics tick; they all move every tick.
+## Thinking at 90 Hz cost 33 ms a frame for 45 cars on the Quest 3 (2026-11-17).
+@export var think_hz: float = 15.0
+## A car whose centre comes this close to the player's is inside the player's car (a
+## merge or spawn gone wrong, and a blue wall in the headset) and is removed.
+@export var player_clear_m: float = 2.5
+@export_group("Frame rate guard")
+## Two telemetry samples in a row under this frame rate thin the traffic by
+## `throttle_factor`, down to `throttle_min_cars`; the preset itself is unchanged.
+@export var throttle_below_fps: float = 60.0
+@export var throttle_factor: float = 0.75
+@export var throttle_min_cars: int = 6
 
 @export_group("Spawning")
 @export var spawn_radius_m: float = 450.0

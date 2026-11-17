@@ -7,7 +7,8 @@
 #   game/tools/quest.sh log        show the app's log (Ctrl-C to stop); saved under game/export/quest_logs/
 #   game/tools/quest.sh fps [file] summarise the frame rate in a saved log (default: the newest)
 #   game/tools/quest.sh sessions   copy the headset's drive records (sessions/*.jsonl) to game/export/quest_sessions/
-#   game/tools/quest.sh mirror     show the headset's view live on the Mac (both eyes; needs scrcpy: brew install scrcpy)
+#   game/tools/quest.sh report     pull the records and print the newest drive's report (frame rate, traffic, bumps, rules)
+#   game/tools/quest.sh mirror     show the headset's view live on the Mac (left eye; needs scrcpy: brew install scrcpy)
 #   game/tools/quest.sh shot       save a screenshot of the headset's view to game/export/quest_logs/ and open it
 #   game/tools/quest.sh awake      make the headset act as if worn (bench tests with it on the desk)
 #   game/tools/quest.sh asleep     undo that
@@ -81,6 +82,9 @@ fps() {
     END { if (n==0) { print "  no fps lines (the rig prints one every 10 s once the drive is up)"; exit }
           printf "  %d samples over %.0f min: average %.1f fps, lowest %.1f, highest %.1f\n", n, secs/60, s/n, min, max
           printf "  %d of %d samples under 72 fps%s\n", low, n, (low==0 ? "  (Phase 4 bar met)" : "") }'
+  grep -o 'perf: [0-9.]* fps [0-9.]* ms (process [0-9.]*, physics [0-9.]*, traffic [0-9.]* ms for [0-9]* cars)' "$file" | awk '
+    { n++; p+=$6; ph+=$8; tr+=$10; cars+=$13; gsub(/[(),]/,"") }
+    END { if (n>0) printf "  main thread per frame: process %.1f ms, physics %.1f ms, traffic %.2f ms for %.0f cars on average (perf lines)\n", p/n, ph/n, tr/n, cars/n }'
   grep -o 'xr: stall [0-9]* ms' "$file" | awk '
     { n++; v=$3; if (v>max) max=v; if (v>=250) long++ }
     END { if (n==0) print "  no stalls (no frame took 50 ms or more)"
@@ -131,6 +135,7 @@ case "${1:-all}" in
   sessions) sessions ;;
   mirror) mirror ;;
   shot) shot ;;
+  report) sessions; python3 "$GAME/tools/drive_report.py" "$GAME/export/quest_sessions" ;;
   awake) need_device; $ADB shell am broadcast -a com.oculus.vrpowermanager.prox_close >/dev/null; echo "headset pretending to be worn" ;;
   asleep) need_device; $ADB shell am broadcast -a com.oculus.vrpowermanager.automation_disable >/dev/null; echo "headset back to normal" ;;
   *) sed -n 2,10p "$0"; exit 1 ;;

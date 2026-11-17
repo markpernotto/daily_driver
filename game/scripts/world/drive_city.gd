@@ -24,6 +24,7 @@ var _label_timer: float = 0.0
 var _minimap: MiniMap
 var _nav: Navigator
 var _cross := CrossStreets.new()
+var _telemetry := DriveTelemetry.new()
 var _voice: VoiceGuide
 var _rules: RulesEngine
 var _pause: PauseMenu
@@ -119,12 +120,15 @@ func _ready() -> void:
 		if spoken:
 			_voice.say(text.split("   ")[0].capitalize(), true))
 	print("rules: logging to %s" % _rules.log.path)
-	if _rig.active:
-		# Frame rate into the drive's own record, so a headset run can be judged afterwards.
-		_rig.fps_sampled.connect(func(fps: float, seconds: float, stalls: int, longest_ms: int) -> void:
-			_rules.log.write({"type": "xr_fps", "fps": snappedf(fps, 0.1), "seconds": snappedf(seconds, 0.1),
-				"stalls": stalls, "longest_stall_ms": longest_ms,
-				"tiles": _world._loaded.size(), "traffic": _traffic.describe(), "where": _rig.describe()}))
+	# Frame rate, load, ride roughness and jolts into the drive's own record (perf and jolt
+	# events), flat or in the headset; the traffic thins itself when the frame rate drops.
+	add_child(_telemetry)
+	_telemetry.setup(load("res://resources/telemetry.tres"), _car, _world, _traffic, _rig, _rules.log)
+	_telemetry.sampled.connect(_traffic.on_fps)
+	_traffic.thinned.connect(func(n: int) -> void:
+		_rules.log.write({"type": "traffic_thinned", "cars": n})
+		_hud.call("toast", "Traffic thinned to %d cars to keep the picture smooth" % n)
+		_hud.set("traffic_name", _traffic.describe()))
 	_car.reset_requested.connect(func() -> void:
 		_car.reset_to(_world.nearest_road_transform(_car.global_position)))
 	if Session.lesson_path != "":
