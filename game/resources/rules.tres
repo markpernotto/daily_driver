@@ -18,3 +18,6 @@ turn_signal_window_s = 4.0
 wrong_way_sustain_s = 1.5
 tick_interval_s = 0.1
 repeat_suppress_s = 8.0
+praise = true
+praise_min_interval_s = 6.0
+clean_streak_s = 120.0

@@ -45,6 +45,9 @@ func _initialize() -> void:
 	var start := car.global_position
 	print("car at %s, loaded tiles: %d" % [start, tw._loaded.size()])
 	_check(tw._loaded.size() >= 9, "nearby tiles loaded")
+	var signs: SpeedSigns = world._signs
+	print("signs: %d limit, %d stop, %d yield" % [signs.count("limit"), signs.count("stop"), signs.count("yield")])
+	_check(signs.count("stop") > 0 or tw.meta.get("graph", {}).get("controls", []).is_empty(), "stop signs planned from the graph's stop nodes")
 	car.input.scripted = true
 	car.input.gear = 1
 	car.input.throttle = 0.7

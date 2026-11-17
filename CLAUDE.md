@@ -90,7 +90,8 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   empty list on macOS 27 and shadows IOKit, so `joysticks.init()` sets SDL_JOYSTICK_MFI=0.
   IOHIDManagerOpen with no matching filter fails with kIOReturnNotPermitted (keyboards need
   Input Monitoring); joystick-only matching, which SDL uses, opens fine.
-- Drivetrain AUTOMATIC: shifter means only R or D (neutral = drive); launch gear is
+- Drivetrain AUTOMATIC: shifter means only R or D (neutral = drive); with no shifter the
+  pause menu's gear entry sets `DriverInput.gear_override` (-1 reverse); launch gear is
   `CarSpec.auto_start_gear`; zero torque while `_shift_timer` runs (engine braking through
   a 51:1 first gear otherwise shoves a truck backward); engine rpm capped at wheel rpm +
   `converter_stall_rpm`. H_PATTERN modes keep the clutch model and are Phase 5.
@@ -111,10 +112,15 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   472 Bend edges repeat a node, and the old lookup had cars queuing behind phantoms.
   Roundabout nodes take no junction claims; claims time out when the holder sits still.
   Each `TrafficCar.why` names what last capped its speed.
-- Speed limit signs: `scripts/world/speed_signs.gd` (`SpeedSigns`) plans one sign per
+- Road signs: `scripts/world/speed_signs.gd` (`SpeedSigns`) plans one limit sign per
   travel direction where an edge's limit differs from every other edge at its entry node,
-  plus one every `spacing_m`; nodes exist only within `spawn_radius_m` of the car. Numbers in
-  `resources/signs.tres` (`SignConfig`). Stop and yield signs are not drawn yet.
+  plus one every `spacing_m`, and a stop or yield sign on every approach a graph control
+  applies to (`_plan_stops`, same applicability rule as RulesEngine); nodes exist only
+  within `spawn_radius_m` of the car. Numbers in `resources/signs.tres` (`SignConfig`).
+- tiles.json numbers are floats in Godot: never `Array.find(int)` on a node list, compare
+  `int(nodes[i]) == id` (SpeedSigns, TrafficManager._segment_on_edge).
+- Relay hot-plug: `joysticks.rescan` once a second re-opens devices when SDL's count
+  changes; no restart needed when the shifter is plugged in late.
 - Rules (Phase 6): `scripts/rules/rules_engine.gd` ticks at 10 Hz on `TileWorld.nearest_edge`,
   thresholds in `resources/rules.tres` (`RulesConfig`), events as flat JSON lines in
   `user://sessions/<stamp>_<city>.jsonl` via `InfractionLog`. Stop/yield applicability for
@@ -162,6 +168,16 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   shot` show the view on the Mac. The pause menu can be driven over adb with
   KEYCODE_ESCAPE, DPAD_DOWN and ENTER, which is how the tile-loading bench teleports the
   car around the city.
+- Placing the car on a road always goes through `TileWorld.lane_transform(hit, facing)`:
+  driving-side lane (quarter width toward the kerb, `side_sign`), one-way roads force
+  their way. Never `Transform3D` on `hit["point"]` directly: that is the centreline, and
+  Mark was dropped facing oncoming traffic. `nearest_road_transform` keeps the car's
+  facing, `turned_around_transform` flips it (pause menu "Turn around").
+- Rules praise: `RulesEngine._praise` mirrors `_emit` for things done right (full stop,
+  yield, waited for green, calm roundabout entry, signalled exit and turns, clean
+  streak), `type: "praise"` in the log, `notice(text, spoken, good=true)`, throttled by
+  `praise_min_interval_s`. Lessons ignore them. Keep the cadence close to the
+  infractions'; Mark asked for that balance.
 - Pause menu (`PauseMenu`): a list the drive scene builds in `_menu_entries`; wheel
   buttons drive it while paused (indicators move, horn chooses, menu or view button
   closes; the car's DriverInput runs with PROCESS_MODE_ALWAYS). Keyboard keeps arrows,

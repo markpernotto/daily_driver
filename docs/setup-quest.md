@@ -65,7 +65,9 @@ In the headset the wheel's menu button (or the view button) opens the pause menu
 dash: the indicator buttons move the cursor, the horn chooses. From there you can start
 somewhere else, set a destination, change vehicle or city, and change the traffic.
 `game/tools/quest.sh mirror` shows the headset's view on the Mac (install scrcpy once with
-`brew install scrcpy`); `quest.sh shot` saves a screenshot.
+`brew install scrcpy`; the script hands it the SDK's adb); `quest.sh shot` saves a
+screenshot. No shifter plugged in: the menu's "Gear" entry switches between drive and
+reverse.
 
 When something looks wrong in the headset:
 - `game/tools/quest.sh log` and read the `xr:` lines: every 10 s one says where the car

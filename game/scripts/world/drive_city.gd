@@ -109,8 +109,8 @@ func _ready() -> void:
 	_rules.setup(_world, _car, load("res://resources/rules.tres"))
 	_refresh_traffic_label()
 	print("signals: %d" % _signals.signals.size())
-	_rules.notice.connect(func(text: String, spoken: bool) -> void:
-		_hud.call("toast", text)
+	_rules.notice.connect(func(text: String, spoken: bool, good: bool) -> void:
+		_hud.call("toast", text, good)
 		_hud.call("set_score", _rules.log.counts(), _rules.fines_total)
 		if spoken:
 			_voice.say(text.split("   ")[0].capitalize(), true))
@@ -241,8 +241,7 @@ func _start_at_position(pos: Vector3, name: String = "") -> bool:
 	var hit := _world.nearest_edge(pos)
 	if hit.is_empty():
 		return false
-	var dir: Vector3 = hit["dir"]
-	_car.reset_to(Transform3D(Basis.looking_at(dir, Vector3.UP), (hit["point"] as Vector3) + Vector3.UP * 0.6))
+	_car.reset_to(_world.lane_transform(hit, hit["dir"]))
 	var label := name if name != "" else str(hit["edge"].get("name", "the road"))
 	_hud.call("toast", "Starting at %s" % label)
 	_hold_for_ground()
@@ -277,6 +276,13 @@ func _menu_entries() -> Array:
 			_pause.hide_menu()],
 		["Put me back on the road", func() -> void:
 			_car.reset_to(_world.nearest_road_transform(_car.global_position))
+			_pause.hide_menu()],
+		["Turn around  (face the other way)", func() -> void:
+			_car.reset_to(_world.turned_around_transform(_car.global_position))
+			_pause.hide_menu()],
+		["Gear: %s  (switch to %s)" % (["Reverse", "Drive"] if _car.input.gear_override < 0 else ["Drive", "Reverse"]), func() -> void:
+			_car.input.gear_override = 0 if _car.input.gear_override < 0 else -1
+			_hud.call("toast", "In reverse" if _car.input.gear_override < 0 else "In drive")
 			_pause.hide_menu()],
 		["Start somewhere else  (pick a street)", func() -> void:
 			_show_streets("START AT", func(sp: Dictionary) -> void:

@@ -181,7 +181,8 @@ func _process(delta: float) -> void:
 			recenter()
 	if config.fps_log_interval_s > 0.0:
 		var now := Time.get_ticks_msec()
-		if _last_frame_msec > 0 and now - _last_frame_msec >= config.stall_ms:
+		# Gaps over ten seconds are the headset asleep or the app in the background, not a stall.
+		if _last_frame_msec > 0 and now - _last_frame_msec >= config.stall_ms and now - _last_frame_msec < 10000:
 			_stalls += 1
 			_longest_stall_msec = maxi(_longest_stall_msec, now - _last_frame_msec)
 			print("xr: stall %d ms | %s" % [now - _last_frame_msec, describe()])

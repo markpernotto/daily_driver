@@ -43,9 +43,9 @@ def run(cfg: dict, monitor: bool = False, fake: bool = False) -> int:
         joysticks.init()
         sticks = joysticks.open_all(_parse_include(cfg["devices"].get("include", [])))
     print(joysticks.describe(sticks))
-    if not sticks:
-        print("No joysticks. Plug in the wheel and shifter, then restart.", file=sys.stderr)
-        return 2
+    if not sticks and not fake:
+        print("No joysticks yet. Plug in the wheel; the relay picks devices up as they appear.")
+    include = _parse_include(cfg["devices"].get("include", []))
 
     ctl = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     ctl.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -90,9 +90,15 @@ def run(cfg: dict, monitor: bool = False, fake: bool = False) -> int:
             for ip in [ip for ip, exp in peers.items() if exp < now]:
                 print(f"peer left: {ip}")
                 del peers[ip]
-            # Beacon + INFO at 1 Hz.
+            # Beacon + INFO at 1 Hz, and a look for devices plugged in or pulled since.
             if now >= next_beacon:
                 next_beacon = now + beacon_period
+                if not fake:
+                    changed = joysticks.rescan(sticks, include)
+                    if changed is not None:
+                        sticks = changed
+                        info = encode_info([j.info for j in sticks])
+                        print("devices changed:\n" + (joysticks.describe(sticks) or "  (none)"))
                 try:
                     ctl.sendto(beacon, ("255.255.255.255", int(net["beacon_port"])))
                 except OSError as e:

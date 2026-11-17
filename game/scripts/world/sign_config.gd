@@ -19,3 +19,14 @@ extends Resource
 @export var text_imperial: String = "SPEED\nLIMIT\n%d"
 @export var text_metric: String = "%d"
 @export var font_size: int = 110
+
+@export_group("Stop and yield")
+## Octagon (stop) and triangle (yield) across, metres; bottom edge above the ground.
+@export var stop_face_m: float = 0.75
+@export var stop_post_height_m: float = 2.1
+## Metres before the stop or yield node, along the approach, to the post.
+@export var stop_setback_m: float = 2.0
+@export var stop_color: Color = Color(0.72, 0.05, 0.08)
+@export var stop_text: String = "STOP"
+@export var yield_text: String = "YIELD"
+@export var stop_font_size: int = 100

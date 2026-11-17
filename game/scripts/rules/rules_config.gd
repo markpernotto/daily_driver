@@ -49,6 +49,17 @@ extends Resource
 ## Which rules are spoken aloud; everything else is a silent toast plus the log.
 @export var spoken_rules: Array[String] = ["stop_sign", "wrong_way", "wrong_side", "turn_restriction", "red_light", "yield_traffic"]
 
+@export_group("Praise")
+## Say so when the driver gets it right (a full stop, a signalled turn, waiting out a red,
+## a calm roundabout entry, a clean stretch), at about the cadence of the infractions.
+@export var praise: bool = true
+## No two praises closer than this.
+@export var praise_min_interval_s: float = 6.0
+## A stretch this long with no infraction earns a word.
+@export var clean_streak_s: float = 120.0
+## Which praises are spoken aloud; the rest are a toast plus the log.
+@export var spoken_praise: Array[String] = ["stop_sign", "red_light", "roundabout", "clean"]
+
 @export_group("Housekeeping")
 @export var tick_interval_s: float = 0.1
 ## Same rule at the same place within this many seconds is one event, not two.

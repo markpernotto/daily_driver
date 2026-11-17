@@ -7,7 +7,8 @@ extends Node
 
 signal infraction(event: Dictionary)
 ## Toast text; `spoken` says whether the voice should read it too.
-signal notice(text: String, spoken: bool)
+## A line for the HUD: `good` is praise (shown green and worded so), else an infraction.
+signal notice(text: String, spoken: bool, good: bool)
 
 const MPH := 2.23694
 
@@ -35,6 +36,9 @@ var fines_total := 0
 var _wrong_way_s := 0.0
 var _wrong_side_s := 0.0
 var _recent: Dictionary = {}  # rule@place → time
+var _last_praise := -1000.0
+var _clean_since := 0.0
+var _waited_red: Dictionary = {}  # signal node id → true once the car stood at its red
 var _heading_hist: Array = []  # [time, yaw]
 var _left_hist: Array = []   # times the left indicator was on
 var _right_hist: Array = []
@@ -88,6 +92,11 @@ func _physics_process(delta: float) -> void:
 	_track_edge(hit, now)
 	_record_indicators(now)
 	_record_heading(now)
+	if _clean_since <= 0.0:
+		_clean_since = now
+	elif config.clean_streak_s > 0.0 and now - _clean_since >= config.clean_streak_s and absf(mph) > 5.0:
+		_praise("clean", "%d MINUTES CLEAN: SPEED, LANE, STOPS AND SIGNALS ALL IN ORDER" % roundi(config.clean_streak_s / 60.0), {"seconds": config.clean_streak_s}, now, pos)
+		_clean_since = now
 	_check_speed(dt, mph, now, pos)
 	_check_wrong_way(dt, hit, mph, now, pos)
 	_check_side(dt, hit, mph, now, pos)
@@ -178,9 +187,32 @@ func _emit(rule: String, severity: String, text: String, extra: Dictionary, now:
 	var fine := _fine_for(rule, extra)
 	ev["fine_usd"] = fine
 	fines_total += fine
+	_clean_since = now
 	log.write(ev)
 	infraction.emit(ev)
-	notice.emit("%s   $%d" % [text, fine] if fine > 0 else text, rule in config.spoken_rules)
+	notice.emit("%s   $%d" % [text, fine] if fine > 0 else text, rule in config.spoken_rules, false)
+
+
+## " ON <ROAD>" for a praise line, or "" off a named road.
+func _on_road() -> String:
+	var name := str(_edge.get("name", ""))
+	return " ON " + name.to_upper() if name != "" else ""
+
+
+## The good news: logged as `praise` events, shown and sometimes spoken like infractions,
+## throttled so they never crowd the HUD.
+func _praise(rule: String, text: String, extra: Dictionary, now: float, pos: Vector3) -> void:
+	if not config.praise or now - _last_praise < config.praise_min_interval_s:
+		return
+	_last_praise = now
+	var ev := {
+		"type": "praise", "rule": rule, "text": text, "road": str(_edge.get("name", "")),
+		"speed_mph": snappedf(absf(car.speed_mps) * MPH, 0.1),
+		"position": [snappedf(pos.x, 0.1), snappedf(pos.y, 0.1), snappedf(pos.z, 0.1)],
+	}
+	ev.merge(extra)
+	log.write(ev)
+	notice.emit("WELL DONE: " + text, rule in config.spoken_praise, true)
 
 
 func _fine_for(rule: String, extra: Dictionary) -> int:
@@ -295,9 +327,13 @@ func _check_stops(hit: Dictionary, mph: float, now: float, pos: Vector3) -> void
 			if kind == "stop" and min_mph > config.stop_speed_mph:
 				_emit("stop_sign", "major", "RAN THE STOP SIGN (slowest %d mph)" % int(min_mph),
 					{"min_mph": snappedf(min_mph, 0.1), "stop_speed_mph": config.stop_speed_mph, "node": nid}, now, pos)
+			elif kind == "stop":
+				_praise("stop_sign", "FULL STOP AT THE STOP SIGN%s" % _on_road(), {"node": nid}, now, pos)
 			elif kind == "give_way" and min_mph > config.yield_speed_mph:
 				_emit("yield", "minor", "DID NOT SLOW FOR THE YIELD (slowest %d mph)" % int(min_mph),
 					{"min_mph": snappedf(min_mph, 0.1), "yield_speed_mph": config.yield_speed_mph, "node": nid}, now, pos)
+			elif kind == "give_way":
+				_praise("yield", "SLOWED TO %d MPH FOR THE YIELD SIGN%s" % [int(min_mph), _on_road()], {"min_mph": snappedf(min_mph, 0.1), "node": nid}, now, pos)
 			w["min_mph"] = INF
 		elif w["armed"] and now - float(w["seen"]) > 20.0:
 			w["armed"] = false
@@ -336,8 +372,9 @@ static func _class_rank(h: String) -> int:
 
 ## Red light: crossing the stop line of a signal on the current edge while its phase is red.
 func _check_signals(mph: float, now: float, pos: Vector3) -> void:
-	if signals == null or _edge.is_empty() or absf(mph) < 0.5:
+	if signals == null or _edge.is_empty():
 		return
+	var moving := absf(mph) >= 0.5
 	var pts: Array = _edge["points"]
 	var nodes: Array = _edge["nodes"]
 	var forward := -car.global_transform.basis.z
@@ -352,6 +389,11 @@ func _check_signals(mph: float, now: float, pos: Vector3) -> void:
 		if to_node.length() > 80.0:
 			continue
 		var ahead := to_node.dot(forward) - signals.config.stop_line_m  # distance to the stop line
+		if not moving:
+			# Standing within a car length or two of a red: that is waiting for it.
+			if ahead > -3.0 and ahead < 20.0 and signals.state(nid, phase, now) == TrafficSignals.RED:
+				_waited_red[nid] = true
+			continue
 		var prev: float = _signal_ahead.get(nid, INF)
 		_signal_ahead[nid] = ahead
 		if prev > 0.0 and ahead <= 0.0 and prev != INF:
@@ -360,6 +402,8 @@ func _check_signals(mph: float, now: float, pos: Vector3) -> void:
 				_emit("red_light", "major", "RAN A RED LIGHT", {"node": nid, "phase": phase}, now, pos)
 			else:
 				log.write({"type": "signal_pass", "node": nid, "state": ["red", "yellow", "green"][st], "speed_mph": snappedf(absf(mph), 0.1)})
+				if _waited_red.erase(nid):
+					_praise("red_light", "STOPPED AT THE RED AND WENT ON GREEN%s" % _on_road(), {"node": nid}, now, pos)
 
 
 func _check_roundabout(mph: float, now: float, pos: Vector3) -> void:
@@ -376,6 +420,8 @@ func _check_roundabout(mph: float, now: float, pos: Vector3) -> void:
 		if absf(mph) > config.roundabout_entry_mph:
 			_emit("roundabout_speed", "minor", "TOO FAST INTO THE ROUNDABOUT (%d mph)" % int(absf(mph)),
 				{"entry_mph": config.roundabout_entry_mph}, now, pos)
+		else:
+			_praise("roundabout", "ENTERED THE ROUNDABOUT AT %d MPH, UNDER THE %d LIMIT" % [int(absf(mph)), int(config.roundabout_entry_mph)], {"entry_mph": config.roundabout_entry_mph}, now, pos)
 	elif not rb and _in_roundabout:
 		_in_roundabout = false
 		var keep_right := world.side_sign() > 0.0
@@ -383,6 +429,8 @@ func _check_roundabout(mph: float, now: float, pos: Vector3) -> void:
 		if not _signalled(exit_hist, now, config.exit_signal_window_s):
 			_emit("roundabout_signal", "minor", "NO %s SIGNAL LEAVING THE ROUNDABOUT" % ("RIGHT" if keep_right else "LEFT"),
 				{"window_s": config.exit_signal_window_s}, now, pos)
+		else:
+			_praise("roundabout_signal", "%s SIGNAL ON LEAVING THE ROUNDABOUT%s" % ["RIGHT" if keep_right else "LEFT", _on_road()], {}, now, pos)
 
 
 func _check_turn_signal(via: int, now: float) -> void:
@@ -395,6 +443,9 @@ func _check_turn_signal(via: int, now: float) -> void:
 	var hist := _left_hist if left else _right_hist
 	if not _signalled(hist, now, config.turn_signal_window_s + 1.0):
 		_emit("no_signal", "minor", "TURNED %s WITHOUT SIGNALLING" % ("LEFT" if left else "RIGHT"),
+			{"heading_change_deg": snappedf(change, 0.1), "node": via}, now, car.global_position)
+	else:
+		_praise("signal", "SIGNALLED BEFORE THE %s TURN%s" % ["LEFT" if left else "RIGHT", _on_road()],
 			{"heading_change_deg": snappedf(change, 0.1), "node": via}, now, car.global_position)
 
 

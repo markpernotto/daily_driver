@@ -214,8 +214,12 @@ func spawn_transform(index: int = 0) -> Transform3D:
 		return Transform3D(Basis.IDENTITY, Vector3.UP)
 	var sp: Dictionary = s[clampi(index, 0, s.size() - 1)]
 	var p: Array = sp["position"]
-	return Transform3D(Basis(Vector3.UP, deg_to_rad(float(sp["yaw_deg"]))),
-		Vector3(p[0], p[1], p[2]) + Vector3.UP * 0.6)
+	var basis := Basis(Vector3.UP, deg_to_rad(float(sp["yaw_deg"])))
+	var at := Vector3(p[0], p[1], p[2])
+	var hit := nearest_edge(at)
+	if not hit.is_empty() and float(hit["distance"]) < 5.0:
+		return lane_transform(hit, -basis.z)
+	return Transform3D(basis, at + Vector3.UP * 0.6)
 
 
 ## Exact (case-insensitive) street name first, then substring match, else 0.
@@ -425,8 +429,30 @@ func _add_heightfield(mi: MeshInstance3D) -> bool:
 	return true
 
 
-## Nearest road graph point to a world position, facing along the road the way the target
-## is already facing, for reset-to-road.
+## Where a car goes when it is put on a road: on the edge at `hit["point"]`, facing `facing`
+## (a one-way road overrides that with its own way), moved a quarter of the road's width
+## toward the kerb, the lane traffic drives in (`side_sign`: right in the US, left in the
+## UK), and 0.6 m up for `CarController.reset_to`. Never the centreline: a driver dropped
+## astride the middle of a two-way road starts in the oncoming lane.
+func lane_transform(hit: Dictionary, facing: Vector3) -> Transform3D:
+	var e: Dictionary = hit["edge"]
+	var dir := facing
+	dir.y = 0.0
+	if dir.length_squared() < 0.0001:
+		dir = hit["dir"]
+	dir = dir.normalized()
+	var oneway := int(e.get("oneway", 0))
+	if oneway != 0:
+		var along: Vector3 = (hit["dir"] as Vector3) * oneway
+		along.y = 0.0
+		dir = along.normalized()
+	var kerb_side := dir.cross(Vector3.UP) * side_sign()
+	var offset := float(e.get("width_m", 8.0)) * 0.25
+	return Transform3D(Basis.looking_at(dir, Vector3.UP), (hit["point"] as Vector3) + kerb_side * offset + Vector3.UP * 0.6)
+
+
+## Nearest road graph point to a world position, in the driving lane, facing along the
+## road the way the target is already facing, for reset-to-road.
 func nearest_road_transform(from: Vector3) -> Transform3D:
 	var hit := nearest_edge(from)
 	if hit.is_empty():
@@ -434,4 +460,16 @@ func nearest_road_transform(from: Vector3) -> Transform3D:
 	var dir: Vector3 = hit["dir"]
 	if _target != null and dir.dot(-(_target.global_transform.basis.z)) < 0.0:
 		dir = -dir
-	return Transform3D(Basis.looking_at(dir, Vector3.UP), hit["point"] + Vector3.UP * 0.6)
+	return lane_transform(hit, dir)
+
+
+## The same spot facing the other way, in that direction's lane (a one-way road keeps its
+## way). The pause menu's "turn around".
+func turned_around_transform(from: Vector3) -> Transform3D:
+	var hit := nearest_edge(from)
+	if hit.is_empty():
+		return Transform3D(Basis.IDENTITY, from)
+	var dir: Vector3 = hit["dir"]
+	if _target != null and dir.dot(-(_target.global_transform.basis.z)) > 0.0:
+		dir = -dir
+	return lane_transform(hit, dir)

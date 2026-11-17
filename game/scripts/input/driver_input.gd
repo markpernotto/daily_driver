@@ -26,6 +26,9 @@ var throttle: float = 0.0
 var brake: float = 0.0
 var clutch: float = 0.0
 var gear: int = 0  # -1 R, 0 N, 1..6
+## From the pause menu, for a drive without a shifter: -1 puts the car in reverse while no
+## shifter gear is held, 0 leaves it in drive. A held shifter position always wins.
+var gear_override: int = 0
 var wheel_connected: bool = false
 var using_keyboard: bool = false
 
@@ -171,7 +174,7 @@ func _gear_from_buttons() -> int:
 	for g in range(1, MAX_GEARS + 1):
 		if _button("gear_%d" % g):
 			return g
-	return 0
+	return gear_override
 
 
 func _keyboard(delta: float) -> void:

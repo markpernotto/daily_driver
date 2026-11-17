@@ -460,6 +460,53 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   launch is `blocked ... Reprojected OS dialog`; `adb shell wm dismiss-keyguard` clears it
   when no PIN is set. Never answer a headset dialog with Enter over adb without a
   screenshot first: one of them was the shutdown confirmation.
-- Still open for Phase 4: Mark's 15 minute drive, the hood and dash against his seat, and
+- Known map defect found by Mark's drive (2026-11-16): Neff Road near the east edge of the
+  Bend map (x 7770 to 7790, z -1017) drops 22 m in 20 m, a cliff in the road profile. The
+  ground east of there sits at the base elevation, so the lidar coverage most likely ends
+  inside the bbox and the height field falls to fill there. The car flips on it and the
+  stuck reset puts it back on the same road; the pause menu's "start somewhere else" is
+  the way out. Pipeline: mask nodata at the DEM edge and clip roads to covered ground.
+- Mark's second headset session (2026-11-16, afternoon): the menu works from the wheel;
+  no reverse without the shifter; dropped on the centreline on every placement; Country
+  Club Drive between Murphy and Knott bumpy; no stop signs or railway tracks drawn; and
+  he would like to hear when he gets it right, not only when he gets it wrong.
+- Lane placement: every way the car is put on a road (spawn, start somewhere else,
+  back on the road, lesson start, the map picker) goes through
+  `TileWorld.lane_transform`: a quarter of the road's width toward the kerb on the side
+  traffic drives (`side_sign`: right in Bend, left in Milton Keynes), facing the chosen
+  way, and a one-way road's own way regardless. Nobody starts astride the middle line
+  facing oncoming traffic any more.
+- Reverse without a shifter: an automatic with no shifter gear held sits in drive, so the
+  pause menu gained "Gear: Drive (switch to Reverse)", a `DriverInput.gear_override` that
+  a held shifter position always overrides. Also "Turn around (face the other way)",
+  which re-places the car in the opposite lane (a one-way keeps its way).
+- Praise (`RulesEngine._praise`, `RulesConfig` group Praise): a full stop at a stop sign,
+  slowing for a yield, waiting out a red, a calm roundabout entry, signalling out of a
+  roundabout, a signalled turn, and every two minutes without an infraction. Green toast
+  worded "WELL DONE: ...", some spoken (`spoken_praise`), logged as `praise` events, no
+  more than one per `praise_min_interval_s` (6 s). Lessons deduct nothing for them.
+- `quest.sh mirror` passes the SDK's adb to scrcpy (Homebrew's scrcpy wants it on PATH).
+- Country Club Drive scanned (`road_scan.gd`): 2 km, steps of 10 to 27 cm at four
+  junction overlaps and 400 slope changes over 10 mm per km. Same pipeline work as above.
+- Reverse with the shifter plugged in still did nothing: the relay lists devices once at
+  start, and the shifter was plugged in after. `joysticks.rescan` now checks SDL's device
+  count once a second and re-opens everything when it changes, prints the new list and
+  sends a fresh INFO; the game matches devices by vendor and product, never index, so a
+  re-numbering is harmless. The relay also starts with no devices now and waits.
+- Praise lines say what and where: "FULL STOP AT THE STOP SIGN ON NE REVERE AVENUE",
+  "ENTERED THE ROUNDABOUT AT 13 MPH, UNDER THE 20 LIMIT", "STOPPED AT THE RED AND WENT
+  ON GREEN ON ...", "SIGNALLED BEFORE THE LEFT TURN ON ...", "2 MINUTES CLEAN: SPEED,
+  LANE, STOPS AND SIGNALS ALL IN ORDER".
+- Stop and yield signs (`SpeedSigns._plan_stops`, SignConfig group "Stop and yield"):
+  from the graph's 432 stop and 8 give_way nodes, one sign per approach the control
+  applies to (the RulesEngine rule: a directed control follows its direction, an
+  undirected one at a junction belongs to the lowest-class street), 2 m before the node
+  on the kerb side, facing the traffic: a red octagon reading STOP, a red triangle
+  point-down reading YIELD. Bend: 466 stop, 15 yield. Found on the way: tiles.json
+  numbers parse as floats in Godot, so `Array.find(int)` on a node list never matches;
+  compare by value (the traffic manager's old lookup had the same flaw).
+- A stall count no longer includes gaps over ten seconds (the headset asleep).
+- Still open for Phase 4: Mark's 15 minute drive, railway crossings (railways are not
+  fetched yet; see the Cannonball notes), the hood and dash against his seat, and
   the main menu in the headset (the drive starts straight into the selected city, so the
   pause menu covers city, vehicle and place).

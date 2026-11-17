@@ -41,7 +41,7 @@ forward gear to drive or in reverse to back up. The keyboard still works for a f
 
 | Key | Does |
 | --- | --- |
-| Esc | Pause menu: a list (arrows and Enter, or the letter keys below): keep driving, start somewhere else, drive to a street, random destination, free drive, lessons, traffic, next vehicle where you are, next city, back on the road, main menu, quit. In the headset: the wheel's menu or view button opens it, the indicator buttons move, the horn chooses |
+| Esc | Pause menu: a list (arrows and Enter, or the letter keys below): keep driving, back on the road, turn around, gear (drive or reverse, for a drive without a shifter), start somewhere else, drive to a street, random destination, free drive, lessons, traffic, next vehicle where you are, next city, main menu, quit. In the headset: the wheel's menu or view button opens it, the indicator buttons move, the horn chooses |
 | N | Pick a destination on the city map (X in the pause menu picks one at random) |
 | G | Pick a new starting point on the city map and move the car there |
 | F | Free drive: drop the destination and the directions |

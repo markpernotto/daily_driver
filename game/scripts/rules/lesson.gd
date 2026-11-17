@@ -40,8 +40,7 @@ func start(lesson: LessonSpec, tile_world: TileWorld, vehicle: CarController, na
 	var hit := world.nearest_edge_toward(spec.start_position, spec.destination_position)
 	if hit.is_empty():
 		return false
-	var at: Vector3 = hit["point"]
-	car.reset_to(Transform3D(Basis.looking_at(hit["dir"], Vector3.UP), at + Vector3.UP * 0.6))
+	car.reset_to(world.lane_transform(hit, hit["dir"]))
 	if voice != null and spec.intro != "":
 		voice.say(spec.expand(spec.intro, world.side_sign() > 0.0), true)
 	if not nav.set_destination_position(spec.destination_position, spec.destination_name):
@@ -51,7 +50,7 @@ func start(lesson: LessonSpec, tile_world: TileWorld, vehicle: CarController, na
 		var d: Vector3 = nav._route_pts[1] - nav._route_pts[0]
 		d.y = 0.0
 		if d.length_squared() > 0.01:
-			car.reset_to(Transform3D(Basis.looking_at(d.normalized(), Vector3.UP), at + Vector3.UP * 0.6))
+			car.reset_to(world.lane_transform(hit, d))
 	roundabout_centers = _route_roundabouts()
 	if traffic != null and spec.traffic_density_index >= 0:
 		traffic.set_density(spec.traffic_density_index)

@@ -31,8 +31,29 @@ def _guid_bytes(guid: sdl2.SDL_JoystickGUID) -> bytes:
     return bytes(guid.data)
 
 
+_last_seen = -1  # SDL's joystick count at the last open_all/rescan
+
+
+def rescan(
+    sticks: list[Joystick], include: list[tuple[int, int]] | None = None
+) -> list[Joystick] | None:
+    """Hot-plug: when SDL's device count has changed since the last scan (a shifter plugged
+    in after the relay started, a wheel unplugged), close everything and open again. Returns
+    the new list, or None when nothing changed. Devices are matched by the game on
+    vendor/product/guid, never index, so a re-numbering is harmless once INFO goes out."""
+    global _last_seen
+    sdl2.SDL_PumpEvents()
+    n = sdl2.SDL_NumJoysticks()
+    if n == _last_seen:
+        return None
+    for j in sticks:
+        sdl2.SDL_JoystickClose(j.handle)
+    return open_all(include)
+
+
 def open_all(include: list[tuple[int, int]] | None = None) -> list[Joystick]:
     """Open every joystick SDL sees, or only those whose (vendor, product) is in `include`."""
+    global _last_seen
     sticks: list[Joystick] = []
     # macOS fills the device list from IOKit callbacks; give it a few pumps (up to ~3 s).
     for _ in range(60):
@@ -43,6 +64,7 @@ def open_all(include: list[tuple[int, int]] | None = None) -> list[Joystick]:
         import time
 
         time.sleep(0.05)
+    _last_seen = sdl2.SDL_NumJoysticks()
     for i in range(sdl2.SDL_NumJoysticks()):
         h = sdl2.SDL_JoystickOpen(i)
         if not h:

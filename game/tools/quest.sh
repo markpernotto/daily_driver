@@ -108,8 +108,8 @@ mirror() {
     echo "scrcpy is not installed. Once: brew install scrcpy   (then run this again)"; exit 1
   fi
   echo "mirroring the headset (close the window or Ctrl-C to stop)..."
-  scrcpy --crop 1832:1920:0:0 --max-size 1200 --window-title "Quest (left eye)" --no-audio 2>/dev/null \
-    || scrcpy --max-size 1600 --window-title "Quest" --no-audio
+  ADB="$ADB" scrcpy --crop 1832:1920:0:0 --max-size 1200 --window-title "Quest (left eye)" --no-audio 2>/dev/null \
+    || ADB="$ADB" scrcpy --max-size 1600 --window-title "Quest" --no-audio
 }
 
 shot() {

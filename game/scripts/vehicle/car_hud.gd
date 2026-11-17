@@ -133,9 +133,11 @@ func _label(parent: Control, size: int, color: Color = Color.WHITE) -> Label:
 	return l
 
 
-## Show a rules message for a few seconds.
-func toast(text: String) -> void:
+## Show a rules message for a few seconds: orange for an infraction, green for praise
+## (the words say which too).
+func toast(text: String, good: bool = false) -> void:
 	_toast.text = text
+	_toast.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6) if good else Color(1.0, 0.45, 0.3))
 	_toast_timer = toast_seconds
 
 

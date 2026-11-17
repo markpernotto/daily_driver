@@ -1,16 +1,21 @@
 class_name SpeedSigns
 extends Node3D
-## Roadside speed limit signs built from the road graph's maxspeed: one where a road's limit
-## changes (no other road at that node carries the same limit) or where a road begins, and
-## a reminder every spacing_m along it, on the kerb side for the city's driving side, facing
-## the traffic it applies to. Placements are computed once; only signs within spawn_radius_m
-## of the car exist as nodes. Numbers in resources/signs.tres; units from the city.
+## Roadside signs built from the road graph. Speed limits: one where a road's limit changes
+## (no other road at that node carries the same limit) or where a road begins, and a
+## reminder every spacing_m along it. Stop and yield: at the graph's stop and give_way
+## nodes, on each approach they apply to (the same rule RulesEngine uses: a directed
+## control follows its direction; an undirected one at a junction belongs to the
+## lowest-class street there). All on the kerb side for the city's driving side, facing the
+## traffic they apply to. Placements are computed once; only signs within spawn_radius_m of
+## the car exist as nodes. Numbers in resources/signs.tres; units from the city.
 
 var config: SignConfig
 var world: TileWorld
 var car: Node3D
-## Every sign: {pos: Vector3, facing: Vector3 (toward the traffic), mph: int}
+## Every sign: {pos: Vector3, facing: Vector3 (toward the traffic), kind: "limit" | "stop"
+## | "yield", mph: int (limit signs)}
 var placements: Array[Dictionary] = []
+var _stop_mat: StandardMaterial3D
 var _spawned: Dictionary = {}  # placement index → Node3D
 var _cull_timer := 0.0
 var _face_mat: StandardMaterial3D
@@ -28,8 +33,105 @@ func setup(tile_world: TileWorld, vehicle: Node3D, cfg: SignConfig) -> void:
 	_face_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_post_mat = StandardMaterial3D.new()
 	_post_mat.albedo_color = Color(0.45, 0.45, 0.47)
+	_stop_mat = StandardMaterial3D.new()
+	_stop_mat.albedo_color = config.stop_color
+	_stop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	placements = _plan()
-	print("speed signs: %d placed" % placements.size())
+	var stops := _plan_stops()
+	placements.append_array(stops)
+	print("signs: %d speed limit, %d stop and yield placed" % [placements.size() - stops.size(), stops.size()])
+
+
+## How many placements of a kind ("limit", "stop", "yield").
+func count(kind: String) -> int:
+	var n := 0
+	for pl in placements:
+		if str(pl.get("kind", "limit")) == kind:
+			n += 1
+	return n
+
+
+## Stop and yield signs on every approach their control applies to.
+func _plan_stops() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var g: Dictionary = world.meta.get("graph", {})
+	var edges: Array = g.get("edges", [])
+	var side := world.side_sign()
+	# Edges touching each node anywhere along them (stop nodes are often mid-way).
+	var at_node: Dictionary = {}
+	for i in edges.size():
+		for n: Variant in edges[i]["nodes"]:
+			var key := int(n)
+			if not at_node.has(key):
+				at_node[key] = []
+			(at_node[key] as Array).append(i)
+	for c: Dictionary in g.get("controls", []):
+		var kind := str(c.get("type", ""))
+		if kind != "stop" and kind != "give_way":
+			continue
+		var nid := int(c["node"])
+		var ways: Array = at_node.get(nid, [])
+		for i: int in ways:
+			var e: Dictionary = edges[i]
+			var nodes: Array = e["nodes"]
+			var pts: Array = e["points"]
+			var k := -1  # JSON numbers are floats: Array.find(int) never matches, so compare by value
+			for ni in nodes.size():
+				if int(nodes[ni]) == nid:
+					k = ni
+					break
+			if k < 0 or k >= pts.size() or pts.size() < 2:
+				continue
+			for forward: bool in _control_directions(c, i, k, nodes.size(), ways, edges):
+				# The approach runs toward the node in this direction; stand the sign just
+				# before it, kerb side, facing back at the traffic.
+				var prev_i := k - 1 if forward else k + 1
+				if prev_i < 0 or prev_i >= pts.size():
+					prev_i = k + 1 if forward else k - 1  # the node ends the edge: use the other side
+					if prev_i < 0 or prev_i >= pts.size():
+						continue
+				var node_p := Vector3(pts[k][0], pts[k][1], pts[k][2])
+				var prev_p := Vector3(pts[prev_i][0], pts[prev_i][1], pts[prev_i][2])
+				var dir := node_p - prev_p  # direction of travel toward the node
+				if (prev_i > k) == forward:
+					dir = -dir
+				dir.y = 0.0
+				if dir.length_squared() < 0.0001:
+					continue
+				dir = dir.normalized()
+				var kerb := dir.cross(Vector3.UP) * side
+				var half_w := float(e.get("width_m", 8.0)) * 0.5 + config.kerb_margin_m
+				var pos := node_p - dir * config.stop_setback_m + kerb * half_w
+				out.append({"pos": pos, "facing": -dir, "kind": "stop" if kind == "stop" else "yield", "mph": 0})
+	return out
+
+
+## Which directions of travel along edge `ei` (true = node order) a control at the node
+## (index `k` of that edge's nodes) applies to. Mirrors RulesEngine._applies.
+func _control_directions(c: Dictionary, ei: int, k: int, n_nodes: int, ways: Array, edges: Array) -> Array:
+	var direction := str(c.get("direction", ""))
+	if direction == "forward":
+		return [true]
+	if direction == "backward":
+		return [false]
+	if direction == "both":
+		return [true, false]
+	# Undirected. At an edge end the approach is the direction that reaches the node; in
+	# the middle of an edge both directions pass it.
+	var toward: Array = []
+	if k == n_nodes - 1:
+		toward = [true]
+	elif k == 0:
+		toward = [false]
+	else:
+		toward = [true, false]
+	if str(c.get("stop", "")) == "all" or ways.size() <= 1:
+		return toward
+	var my_rank := RulesEngine._class_rank(str(edges[ei].get("highway", "")))
+	for j: int in ways:
+		if j != ei and RulesEngine._class_rank(str(edges[j].get("highway", ""))) < my_rank:
+			return toward
+	return []
 
 
 ## Speed shown on a sign for an edge, in the city's unit (mph, or km/h for metric).
@@ -109,6 +211,9 @@ func _process(delta: float) -> void:
 
 
 func _make_sign(pl: Dictionary) -> Node3D:
+	var kind := str(pl.get("kind", "limit"))
+	if kind != "limit":
+		return _make_stop_sign(pl, kind == "stop")
 	var root := Node3D.new()
 	var facing: Vector3 = pl["facing"]
 	root.global_transform = Transform3D(Basis.looking_at(facing, Vector3.UP), pl["pos"])
@@ -140,6 +245,50 @@ func _make_sign(pl: Dictionary) -> Node3D:
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 	label.position = Vector3(0.0, config.post_height_m + config.face_size_m.y * 0.5, -0.05)
+	root.add_child(label)
+	return root
+
+
+## A red octagon reading STOP, or a red triangle (point down) reading YIELD, on a post.
+func _make_stop_sign(pl: Dictionary, stop: bool) -> Node3D:
+	var root := Node3D.new()
+	var facing: Vector3 = pl["facing"]
+	root.global_transform = Transform3D(Basis.looking_at(facing, Vector3.UP), pl["pos"])
+	add_child(root)
+	var size := config.stop_face_m
+	var centre_h := config.stop_post_height_m + size * 0.5
+	var post := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.07, centre_h, 0.07)
+	post.mesh = pm
+	post.material_override = _post_mat
+	post.position = Vector3(0.0, centre_h * 0.5, 0.0)
+	root.add_child(post)
+	var face := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.radial_segments = 8 if stop else 3
+	cm.top_radius = size * 0.5
+	cm.bottom_radius = size * 0.5
+	cm.height = 0.03
+	face.mesh = cm
+	face.material_override = _stop_mat
+	# The cylinder's axis is Y; lay it along the road so the flat face meets the traffic,
+	# then spin it about its own axis: an octagon with a flat edge on top, a triangle with
+	# its point down. (Spinning about Z instead tilts the face and it hides the lettering.)
+	face.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	face.rotate_object_local(Vector3.UP, deg_to_rad(22.5 if stop else 180.0))
+	face.position = Vector3(0.0, centre_h, -0.04)
+	root.add_child(face)
+	var label := Label3D.new()
+	label.text = config.stop_text if stop else config.yield_text
+	label.font_size = config.stop_font_size if stop else int(config.stop_font_size * 0.5)
+	label.pixel_size = 0.0018
+	label.modulate = Color.WHITE
+	label.outline_size = 0
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+	label.position = Vector3(0.0, centre_h + (0.0 if stop else size * 0.1), -0.07)
 	root.add_child(label)
 	return root
 
