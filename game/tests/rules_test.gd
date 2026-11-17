@@ -26,6 +26,66 @@ func _rule_count(rule: String) -> int:
 	return n
 
 
+## A directed stop sign on a side street, a few nodes in from the junction where that street
+## meets a through road, with the through road straight for 30 m either side of the junction.
+## Returns the through road's line across the junction: {"from", "to", "junction", "stop_node"}.
+func _find_cross_pass(tw: TileWorld) -> Dictionary:
+	var g: Dictionary = tw.meta["graph"]
+	var directed := {}
+	for c in g["controls"]:
+		if c["type"] == "stop" and c.get("direction", "") in ["forward", "backward"]:
+			directed[int(c["node"])] = c
+	var edges: Array = g["edges"]
+	var by_node := {}
+	for i in edges.size():
+		var nodes: Array = edges[i]["nodes"]
+		for n in nodes:
+			if not by_node.has(int(n)):
+				by_node[int(n)] = []
+			(by_node[int(n)] as Array).append(i)
+	for e in edges:
+		var nodes: Array = e["nodes"]
+		var pts: Array = e["points"]
+		for k in [1, 2]:
+			if k >= nodes.size() - 1 or not directed.has(int(nodes[k])):
+				continue
+			var junction := int(nodes[0])
+			if pts[0] == null or Vector3(pts[0][0], pts[0][1], pts[0][2]).distance_to(Vector3(pts[k][0], pts[k][1], pts[k][2])) > 15.0:
+				continue
+			for j: int in by_node.get(junction, []):
+				var o: Dictionary = edges[j]
+				if o["id"] == e["id"] or str(o.get("name", "")) == str(e.get("name", "")) or int(o.get("oneway", 0)) != 0:
+					continue
+				var on: Array = o["nodes"]
+				var op: Array = o["points"]
+				var m := -1
+				for q in on.size():
+					if int(on[q]) == junction:
+						m = q
+				if m <= 0 or m >= op.size() - 1:
+					continue
+				var a := Vector3(op[m - 1][0], op[m - 1][1], op[m - 1][2])
+				var b := Vector3(op[m][0], op[m][1], op[m][2])
+				var c2 := Vector3(op[m + 1][0], op[m + 1][1], op[m + 1][2])
+				if a.distance_to(b) < 30.0 or b.distance_to(c2) < 30.0:
+					continue
+				var d1 := (b - a).normalized()
+				var d2 := (c2 - b).normalized()
+				if d1.dot(d2) < 0.95:
+					continue
+				# Hug the side street's corner (1.5 m off the centreline toward it): that is
+				# where the nearest road flickers onto the side street for a tick or two.
+				var side_pt := Vector3(pts[k][0], pts[k][1], pts[k][2])
+				var toward := side_pt - b
+				toward.y = 0.0
+				var lateral := d1.cross(Vector3.UP)
+				if lateral.dot(toward) < 0.0:
+					lateral = -lateral
+				lateral = lateral.normalized() * 1.5
+				return {"from": b - d1 * 30.0 + lateral, "to": b + d2 * 30.0 + lateral, "junction": b, "stop_node": int(nodes[k]), "road": o.get("name", ""), "side": e.get("name", ""), "side_id": e["id"]}
+	return {}
+
+
 ## A stop=all node on a road with at least 40 m of straight approach inside the same edge.
 func _find_stop(tw: TileWorld) -> Dictionary:
 	var g: Dictionary = tw.meta["graph"]
@@ -129,6 +189,38 @@ func _initialize() -> void:
 	_check(_rule_count("speeding") >= 1, "sustained speeding is flagged")
 	if not _events.is_empty():
 		_check(_events[0].has("grace_mph") and _events[0].has("limit_mph"), "event carries its thresholds")
+	# 4. Through traffic past a side street's stop sign: no ticket for the through road.
+	var cross := _find_cross_pass(tw)
+	_check(not cross.is_empty(), "found a side-street stop sign at a straight through road")
+	if not cross.is_empty():
+		_events.clear()
+		rules._recent.clear()
+		rules._stop_watch.clear()
+		car.input.brake = 0.0
+		var cd: Vector3 = (cross["to"] - cross["from"])
+		cd.y = 0.0
+		car.reset_to(Transform3D(Basis.looking_at(cd.normalized(), Vector3.UP), cross["from"]))
+		for i in 60:
+			await physics_frame
+		car.input.throttle = 0.5
+		var flickers := 0
+		var side_idx: int = rules._edge_by_osm.get(int(cross["side_id"]), -1)
+		var armed := 0
+		for i in 540:
+			await physics_frame
+			if rules._edge_index == side_idx:
+				flickers += 1
+			if bool((rules._stop_watch.get(cross["stop_node"], {}) as Dictionary).get("armed", false)):
+				armed += 1
+			if car.global_position.distance_to(cross["to"]) < 4.0:
+				break
+		car.input.throttle = 0.0
+		car.input.brake = 1.0
+		for i in 90:
+			await physics_frame
+		print("run 4: through %s past the stop on %s (node %d): nearest road was the side street for %d frames; stop_sign events %d" % [cross["road"], cross["side"], cross["stop_node"], flickers, _rule_count("stop_sign")])
+		_check(_rule_count("stop_sign") == 0, "a side street's stop sign does not ticket the through road")
+		_check(armed == 0, "the side street's stop watch never armed while passing (armed %d frames)" % armed)
 	print("log: %s (%d lines)" % [rules.log.path, rules.log.events.size()])
 	print("PASS" if _fails == 0 else "FAIL (%d)" % _fails)
 	quit(0 if _fails == 0 else 1)

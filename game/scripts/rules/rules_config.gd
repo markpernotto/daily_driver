@@ -11,6 +11,13 @@ extends Resource
 @export var speed_reset_s: float = 4.0
 
 @export_group("Stops and yields")
+## A stop or yield only arms once the car has been on that road this long. The nearest
+## road flickers onto a side street for a tick or two while the car passes its junction
+## (or circles a roundabout past its exit), and its stop node must not count then.
+@export var stop_arm_after_s: float = 0.5
+## And only when the car travels along that road: heading within this many degrees of
+## the road's line, either way. Cross traffic is at 90.
+@export var stop_align_deg: float = 45.0
 ## Below this the car counts as stopped.
 @export var stop_speed_mph: float = 1.5
 ## The approach window along the road before a stop/yield node that is examined.

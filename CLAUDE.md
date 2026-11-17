@@ -125,6 +125,8 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   thresholds in `resources/rules.tres` (`RulesConfig`), events as flat JSON lines in
   `user://sessions/<stamp>_<city>.jsonl` via `InfractionLog`. Stop/yield applicability for
   undirected signs on shared nodes: the sign belongs to the lowest-class street at the node.
+  A control only arms once the car has been on its road `stop_arm_after_s` and heads along
+  it (`stop_align_deg`): `nearest_edge` flickers onto side streets at junctions.
   `tests/rules_test.gd -- --city bend` is the acceptance check.
 - Lessons (Phase 6): `LessonSpec` resources in `resources/lessons/*.tres` (start point,
   destination, intro and coaching text with {side}/{far_side} tokens, deductions, pass
@@ -187,6 +189,12 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   (the old 0.9 / 1.6 on a 45 spring was 0.13 / 0.24).
 - Spoken prompts: `VoiceGuide` wraps `DisplayServer.tts_*` (project setting
   `audio/general/text_to_speech=true`); headless runs have no TTS and warn, that's fine.
+- Cross streets ahead: `CrossStreets` (`scripts/world/cross_streets.gd`) walks the graph
+  from `nearest_edge`'s `index`/`segment` along the car's heading and lists the next
+  named streets with side (left, right, both, becomes, roundabout, traffic light);
+  `CrossStreets.text` makes the HUD lines. `tests/cross_streets_test.gd -- --city bend`.
+  HUD layout checks: `Godot --path game -s tools/dash_shot.gd -- --city bend --out <dir>`
+  (needs a window) saves the dash panel as a PNG; look at it rather than guessing.
 - Navigation: `RoadGraph` (A* over tiles.json nodes, oneway-directed) and `Navigator`
   (destination, route mesh on the minimap layer, instructions) live in `scripts/world/`.
   Lessons (Phase 6) should drive the Navigator rather than reimplement routing.

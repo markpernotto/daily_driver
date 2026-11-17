@@ -506,6 +506,40 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   numbers parse as floats in Godot, so `Array.find(int)` on a node list never matches;
   compare by value (the traffic manager's old lookup had the same flaw).
 - A stall count no longer includes gaps over ten seconds (the headset asleep).
+- Stop-sign tickets on the through road (Mark, 2026-11-16 evening): passing Mill View
+  Way on Bond Street, and circling the Industrial Way roundabout past the Mill View exit,
+  ticketed him for Mill View Way's stop sign, which faces Mill View traffic. The nearest
+  road flickers onto the side street for a tick or two at its junction, and the stop
+  watch armed on it. Stops, yields and signals now count only once the car has been on
+  that road for `stop_arm_after_s` (0.5 s) heading within `stop_align_deg` (45) of its
+  line. `tests/rules_test.gd` run 4 drives a through road past a side street's directed
+  stop sign, hugging the corner so the nearest road does flicker onto the side street
+  (18 frames), and checks that its stop watch never arms and no ticket follows. On a
+  straight pass the old code did not arm either; Mark's tickets came at a roundabout
+  exit and a junction he took wide, where the flicker lasts longer, so the gate is the
+  fix and the test is the guard rather than a reproduction.
+- Cross streets ahead (Mark, 2026-11-16: "what road is coming up, if I want to turn on
+  it or not"): `CrossStreets` (`scripts/world/cross_streets.gd`) walks the road graph
+  from the car's segment in its direction of travel, following the same edge through
+  interior nodes and the same name through junctions, and lists the next three named
+  streets within 400 m with their side: "200 ft  RIGHT ->  Northwest Kansas Avenue",
+  "500 ft  <- BOTH ->  Northwest Idaho Avenue", "BECOMES" when the road changes name,
+  "AHEAD  Roundabout" where one starts (the walk stops there), "(traffic light)" at a
+  signalled node. Only links the graph lets you take count, so a one-way you cannot
+  enter is not offered; unnamed service roads and alleys are skipped. Shown under the
+  destination line on the HUD, refreshed with the road label (4 Hz, 0.4 ms a call).
+  `nearest_edge` hits now carry `index` and `segment`. `tests/cross_streets_test.gd
+  -- --city bend` checks southbound Wall Street from Greenwood: Oregon (both), Minnesota
+  (left only in OSM), Franklin (both, light), nothing facing the wrong way on the one-way.
+- Dash readability (Mark, same evening): the small numbers bottom right were 14 px and
+  grey, unreadable from the seat ("I think it says I'm driving a Sedan"). On the dash they
+  are `XrConfig.small_font_px` (22) with a black outline and no keyboard hints; they say
+  vehicle, gear, rpm, traffic preset, steer, throttle, brake, clutch and the input
+  source. The praise toast ran off both sides of the dash ("LL DONE: ..."): it now spans
+  the width with a margin and wraps, and sits under the street lines instead of over the
+  speed. The speed readout and the report card got outlines too (white on sky before).
+  `tools/dash_shot.gd` saves the dash panel as a PNG from the flat preview, which is how
+  these were checked without the headset on.
 - Still open for Phase 4: Mark's 15 minute drive, railway crossings (railways are not
   fetched yet; see the Cannonball notes), the hood and dash against his seat, and
   the main menu in the headset (the drive starts straight into the selected city, so the

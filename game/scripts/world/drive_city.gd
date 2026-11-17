@@ -23,6 +23,7 @@ var _stuck_s := 0.0
 var _label_timer: float = 0.0
 var _minimap: MiniMap
 var _nav: Navigator
+var _cross := CrossStreets.new()
 var _voice: VoiceGuide
 var _rules: RulesEngine
 var _pause: PauseMenu
@@ -84,12 +85,15 @@ func _ready() -> void:
 		MiniMap.exclude_from(_rig.camera)
 		_car.hide_wheels_from(_rig.camera)
 		_pause.show_keys = false  # no keyboard in a headset
+		_hud.set("show_keys", false)
+		_hud.set("small_font_size", _rig.config.small_font_px)
 	_nav = Navigator.new()
 	add_child(_nav)
 	_voice = VoiceGuide.new()
 	add_child(_voice)
 	_nav.announce.connect(func(text: String) -> void: _voice.say(text))
 	_nav.setup(_world, _car)
+	_cross.setup(_world, _nav.graph)
 	_pause.street_matcher = _nav.matching_streets
 	_hud.set("imperial", Units.imperial(_world))
 	_hud.set("units", Units.mode(_world))
@@ -202,6 +206,8 @@ func _physics_process(_delta: float) -> void:
 			_hud.set("road_flags", flags)
 			if _car.global_position.y < (hit["point"] as Vector3).y - fall_reset_m:
 				_car.reset_to(_world.nearest_road_transform(_car.global_position))
+		_hud.set("cross_text", CrossStreets.text(
+			_cross.upcoming(_car.global_position, -_car.global_transform.basis.z), str(_hud.get("units"))))
 		_hud.set("instruction", _nav.instruction)
 		_hud.set("destination", _nav.destination_name)
 		_hud.set("remaining_m", _nav.remaining_m)

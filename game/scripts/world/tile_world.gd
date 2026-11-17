@@ -70,7 +70,8 @@ func _index_edges() -> void:
 
 
 ## Nearest road graph edge to a world position. Returns {} when the city has no graph, else
-## {edge: Dictionary, point: Vector3, dir: Vector3 (along the edge), distance: float}.
+## {edge: Dictionary, index: int (into graph.edges), segment: int (index of the segment's
+## first point), point: Vector3, dir: Vector3 (along the edge), distance: float}.
 func nearest_edge(from: Vector3) -> Dictionary:
 	var edges: Array = meta.get("graph", {}).get("edges", [])
 	if edges.is_empty():
@@ -93,16 +94,18 @@ func nearest_edge(from: Vector3) -> Dictionary:
 					if hit["distance"] < best_d:
 						best_d = hit["distance"]
 						best = hit
+						best["index"] = i
 		# A ring fully enclosing the point: nothing in an outer ring can be nearer than
 		# the remaining margin to the ring's edge, so stop once a hit is inside that margin.
 		if not best.is_empty() and best_d < GRID_CELL_M * ring:
 			break
 	if best.is_empty():
-		for e: Dictionary in edges:
-			var hit := _nearest_on_edge(e, from)
+		for i in edges.size():
+			var hit := _nearest_on_edge(edges[i], from)
 			if hit["distance"] < best_d:
 				best_d = hit["distance"]
 				best = hit
+				best["index"] = i
 	return best
 
 
@@ -111,6 +114,7 @@ func _nearest_on_edge(e: Dictionary, from: Vector3) -> Dictionary:
 	var best_d := INF
 	var best_q := from
 	var best_dir := Vector3.FORWARD
+	var best_i := 0
 	for i in range(pts.size() - 1):
 		var a := Vector3(pts[i][0], pts[i][1], pts[i][2])
 		var b := Vector3(pts[i + 1][0], pts[i + 1][1], pts[i + 1][2])
@@ -122,7 +126,8 @@ func _nearest_on_edge(e: Dictionary, from: Vector3) -> Dictionary:
 			best_d = d
 			best_q = q
 			best_dir = ab.normalized()
-	return {"edge": e, "point": best_q, "dir": best_dir, "distance": sqrt(best_d)}
+			best_i = i
+	return {"edge": e, "segment": best_i, "point": best_q, "dir": best_dir, "distance": sqrt(best_d)}
 
 
 ## Like nearest_edge, but a one-way edge pointing away from `toward` is passed over, so a
@@ -158,6 +163,7 @@ func nearest_edge_toward(from: Vector3, toward: Vector3) -> Dictionary:
 					if hit["distance"] < best_d:
 						best_d = hit["distance"]
 						best = hit
+						best["index"] = i
 						best["dir"] = dir
 		if not best.is_empty() and best_d < GRID_CELL_M * ring:
 			break

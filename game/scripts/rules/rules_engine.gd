@@ -26,6 +26,8 @@ var _timer := 0.0
 var _edge_index := -1
 var _edge: Dictionary = {}
 var _edge_dir := 1  # +1 travelling with the edge's node order, -1 against
+var _edge_since := 0.0  # when the car's nearest edge last changed
+var _edge_align := 1.0  # |cos| between the car's heading and the edge's line
 var _speeding_s := 0.0
 var _speeding_max := 0.0
 var _speeding_limit := 0
@@ -113,7 +115,13 @@ func _track_edge(hit: Dictionary, now: float) -> void:
 	var dir: Vector3 = hit["dir"]
 	var forward := -car.global_transform.basis.z
 	_edge_dir = 1 if dir.dot(forward) >= 0.0 else -1
+	var flat := dir
+	flat.y = 0.0
+	var fwd_flat := forward
+	fwd_flat.y = 0.0
+	_edge_align = absf(flat.normalized().dot(fwd_flat.normalized())) if flat.length_squared() > 0.0001 and fwd_flat.length_squared() > 0.0001 else 1.0
 	if idx != _edge_index:
+		_edge_since = now
 		var via := _shared_node(_edge_index, idx)
 		if _edge_index >= 0 and via >= 0:
 			_last_edges.append([_edge_index, via, idx, now])
@@ -295,9 +303,16 @@ func _check_side(dt: float, hit: Dictionary, mph: float, now: float, pos: Vector
 
 ## Stop signs and yields: watch the approach window before each control node on the current
 ## edge and judge the minimum speed once the car is past it.
+## True while the car has been travelling along its current road long enough and straight
+## enough for that road's controls to be its own (see RulesConfig.stop_arm_after_s).
+func _on_this_road(now: float) -> bool:
+	return now - _edge_since >= config.stop_arm_after_s and _edge_align >= cos(deg_to_rad(config.stop_align_deg))
+
+
 func _check_stops(hit: Dictionary, mph: float, now: float, pos: Vector3) -> void:
 	if _edge.is_empty():
 		return
+	var settled := _on_this_road(now)
 	var pts: Array = _edge["points"]
 	var nodes: Array = _edge["nodes"]
 	var forward := -car.global_transform.basis.z
@@ -317,7 +332,7 @@ func _check_stops(hit: Dictionary, mph: float, now: float, pos: Vector3) -> void
 		var ahead := to_node.dot(forward)  # positive: node still ahead
 		var dist := to_node.length()
 		var w: Dictionary = _stop_watch.get(nid, {"min_mph": INF, "armed": false, "seen": 0.0})
-		if ahead > 0.0 and dist <= config.stop_zone_before_m and dist > 0.5:
+		if ahead > 0.0 and dist <= config.stop_zone_before_m and dist > 0.5 and (settled or w["armed"]):
 			w["armed"] = true
 			w["min_mph"] = minf(w["min_mph"], absf(mph))
 			w["seen"] = now
@@ -375,6 +390,8 @@ func _check_signals(mph: float, now: float, pos: Vector3) -> void:
 	if signals == null or _edge.is_empty():
 		return
 	var moving := absf(mph) >= 0.5
+	if not _on_this_road(now):
+		return  # a side street's light is not ours while we only brush its junction
 	var pts: Array = _edge["points"]
 	var nodes: Array = _edge["nodes"]
 	var forward := -car.global_transform.basis.z

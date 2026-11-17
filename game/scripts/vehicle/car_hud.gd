@@ -16,12 +16,19 @@ var _toast: Label
 var _score: Label
 var _lesson: Label
 var _report: Label
+var _cross: Label
 var _toast_timer := 0.0
 @export var toast_seconds: float = 4.0
+## Font size of the small numbers bottom right (the headset's dash sets a bigger one).
+@export var small_font_size: int = 14
+## Show the keyboard hints in the small numbers (off in a headset: there is no keyboard).
+var show_keys: bool = true
 
 ## Set by the drive scene each update.
 var road_name: String = ""
 var limit_mph: int = 0
+## Lines from CrossStreets.text: the streets coming up and which side they are on.
+var cross_text: String = ""
 var road_flags: String = ""
 var instruction: String = ""
 var destination: String = ""
@@ -45,6 +52,7 @@ func _ready() -> void:
 	_road = _label(left, 30)
 	_turn = _label(left, 26, Color(1.0, 0.95, 0.6))
 	_dest = _label(left, 20, Color(0.75, 0.9, 1.0))
+	_cross = _label(left, 22, Color(0.95, 0.95, 0.85))
 	_lesson = _label(left, 22, Color(0.7, 1.0, 0.7))
 	# Top right: speed and limit sign.
 	var right := HBoxContainer.new()
@@ -57,6 +65,8 @@ func _ready() -> void:
 	add_child(right)
 	_speed = Label.new()
 	_speed.add_theme_font_size_override("font_size", 56)
+	_speed.add_theme_color_override("font_outline_color", Color.BLACK)
+	_speed.add_theme_constant_override("outline_size", 8)
 	_speed.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_speed.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	right.add_child(_speed)
@@ -82,14 +92,19 @@ func _ready() -> void:
 	_debug.offset_right = -20
 	_debug.offset_bottom = -16
 	_debug.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_debug.add_theme_font_size_override("font_size", 14)
-	_debug.modulate = Color(1, 1, 1, 0.8)
+	_debug.add_theme_font_size_override("font_size", small_font_size)
+	_debug.add_theme_color_override("font_outline_color", Color.BLACK)
+	_debug.add_theme_constant_override("outline_size", 5)
 	add_child(_debug)
 	# Rules toast, top center, and the running infraction count under the speed.
+	# Full width with a margin and word wrap: a long praise line on the headset's dash was
+	# cut off at both ends ("LL DONE: ...").
 	_toast = Label.new()
-	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_toast.offset_top = 90
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_toast.offset_left = 40
+	_toast.offset_right = -40
+	_toast.offset_top = 230  # under the road, destination and cross-street lines, clear of the speed
+	_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.add_theme_font_size_override("font_size", 34)
 	_toast.add_theme_color_override("font_color", Color(1.0, 0.45, 0.3))
@@ -107,17 +122,24 @@ func _ready() -> void:
 	_score.add_theme_constant_override("outline_size", 5)
 	add_child(_score)
 	_report = Label.new()
-	_report.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_report.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_report.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_report.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_report.offset_left = 40
+	_report.offset_right = -40
+	_report.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_report.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_report.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_report.add_theme_font_size_override("font_size", 26)
 	_report.add_theme_color_override("font_color", Color(0.85, 1.0, 0.85))
 	_report.add_theme_color_override("font_outline_color", Color.BLACK)
 	_report.add_theme_constant_override("outline_size", 8)
 	add_child(_report)
 	_notice = Label.new()
-	_notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_notice.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_notice.offset_left = 40
+	_notice.offset_right = -40
+	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_notice.add_theme_font_size_override("font_size", 40)
 	_notice.modulate = Color(1, 0.3, 0.2)
 	add_child(_notice)
@@ -162,13 +184,19 @@ func _process(_delta: float) -> void:
 	_limit.text = "SPEED\nLIMIT\n%d" % limit_mph if limit_mph > 0 else "SPEED\nLIMIT\n--"
 	_road.text = road_name + ("   " + road_flags if road_flags != "" else "")
 	_turn.text = instruction
-	_dest.text = "Drive to %s (%s)" % [destination, Units.distance(remaining_m, units)] if destination != "" else "Free drive   (N: destination on the map   G: move to a new starting point)"
+	_dest.text = "Drive to %s (%s)" % [destination, Units.distance(remaining_m, units)] if destination != "" else ("Free drive   (N: destination on the map   G: move to a new starting point)" if show_keys else "Free drive")
+	_cross.text = cross_text
+	_cross.visible = cross_text != ""
 	_lesson.text = lesson_text
 	_report.text = lesson_report
-	_debug.text = "%s   gear %s   %4.0f rpm%s   traffic: %s\nsteer %+.2f  thr %.2f  brk %.2f  clu %.2f   %s\nV camera  R reset  N destination  G start point  F free drive  Esc pause menu" % [
+	if _debug.get_theme_font_size("font_size") != small_font_size:
+		_debug.add_theme_font_size_override("font_size", small_font_size)
+	_debug.text = "%s   gear %s   %4.0f rpm%s   traffic: %s\nsteer %+.2f  throttle %.2f  brake %.2f  clutch %.2f   input: %s" % [
 		_car.spec.display_name, _car.gear_label(), d.rpm, "  STALLED" if d.stalled else "", traffic_name,
 		i.steering, i.throttle, i.brake, i.clutch,
 		"keyboard" if i.using_keyboard else ("wheel" if i.wheel_connected else "no input")]
+	if show_keys:
+		_debug.text += "\nV camera  R reset  N destination  G start point  F free drive  Esc pause menu"
 	if not (i.wheel_connected or i.using_keyboard):
 		_notice.text = "WHEEL DISCONNECTED\nstart the relay on the Mac"
 	elif d.gear == 0 and i.throttle > 0.2:

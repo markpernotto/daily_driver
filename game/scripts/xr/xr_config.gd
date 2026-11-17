@@ -16,6 +16,9 @@ extends Resource
 @export var show_steering_wheel: bool = false
 ## Corner map size on the dash panel, in panel pixels (the flat HUD uses 240).
 @export var minimap_px: int = 400
+## Font size of the HUD's small numbers (gear, rpm, pedals) on the dash; the flat screen's
+## 14 px cannot be read from the driver's seat.
+@export var small_font_px: int = 22
 ## Seconds after the XR session begins before the first automatic recenter (tracking settles).
 @export var recenter_after_s: float = 1.5
 ## How often to print the frame rate to the log (adb logcat -s godot). 0 disables.
