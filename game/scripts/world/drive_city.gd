@@ -113,6 +113,7 @@ func _ready() -> void:
 	_rules.signals = _signals
 	_rules.traffic = _traffic
 	_rules.setup(_world, _car, load("res://resources/rules.tres"))
+	_rules.enabled = Session.rules_on
 	_refresh_traffic_label()
 	print("signals: %d" % _signals.signals.size())
 	_rules.notice.connect(func(text: String, spoken: bool, good: bool) -> void:
@@ -330,6 +331,12 @@ func _menu_entries() -> Array:
 		["Other cars: %s  (switch)" % ("solid" if _traffic.config.solid else "ghost, drive through them"), func() -> void:
 			_traffic.set_solid(not _traffic.config.solid)
 			_refresh_traffic_label()
+			again.call()],
+		["Traffic laws: %s  (switch)" % ("on, infractions and praise" if _rules.enabled else "off, free driving"), func() -> void:
+			_rules.enabled = not _rules.enabled
+			Session.rules_on = _rules.enabled
+			_rules.log.write({"type": "rules_switched", "on": _rules.enabled})
+			_hud.call("toast", "Traffic laws on" if _rules.enabled else "Traffic laws off: free driving")
 			again.call()],
 		["Vehicle: %s  (next, stay here)" % (Session.vehicle.display_name if Session.vehicle else "?"), func() -> void:
 			Session.cycle_vehicle()

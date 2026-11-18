@@ -34,6 +34,9 @@ var _prev_vy := 0.0
 var _jolt_cool := 0.0
 var _wheels: Array = []
 var _hit_cool := {}
+var _brake_max := 0.0
+var _decel_max := 0.0
+var _prev_speed := 0.0
 
 
 func setup(cfg: TelemetryConfig, vehicle: CarController, tile_world: TileWorld, traffic_manager: TrafficManager, xr_rig: XrRig, session_log: InfractionLog) -> void:
@@ -87,6 +90,11 @@ func _physics_process(delta: float) -> void:
 	if get_tree().paused or car == null or not car.is_inside_tree():
 		return
 	_jolt_cool -= delta
+	# How hard the driver brakes: the pedal as read (0..1) and the car's deceleration.
+	_brake_max = maxf(_brake_max, car.input.brake)
+	var sp := absf(car.speed_mps)
+	_decel_max = maxf(_decel_max, (_prev_speed - sp) / maxf(delta, 0.0001))
+	_prev_speed = sp
 	var vy := car.linear_velocity.y
 	var a := (vy - _prev_vy) / maxf(delta, 0.0001)
 	_prev_vy = vy
@@ -144,6 +152,7 @@ func _sample() -> void:
 		"mem_mb": snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1),
 		"ride_rms": snappedf(rms, 0.01), "ride_max": snappedf(_ride_max, 0.1), "ride_max_mph": roundi(_ride_max_mph),
 		"ride_max_road": ride_road,
+		"brake_max": snappedf(_brake_max, 0.01), "decel_max_g": snappedf(_decel_max / 9.81, 0.01),
 		"ride_max_position": [snappedf(_ride_max_pos.x, 0.1), snappedf(_ride_max_pos.y, 0.1), snappedf(_ride_max_pos.z, 0.1)],
 		"position": [snappedf(p.x, 0.1), snappedf(p.y, 0.1), snappedf(p.z, 0.1)],
 		"speed_mph": roundi(car.speed_mph()) if car != null else 0,
@@ -168,3 +177,5 @@ func _sample() -> void:
 	_ride_n = 0
 	_ride_max = 0.0
 	_ride_max_mph = 0.0
+	_brake_max = 0.0
+	_decel_max = 0.0

@@ -619,6 +619,29 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
     kerb, building or tree within 6 m, so they were most likely other cars.
   - New `tools/road_shot.gd` (needs a window) saves a driver's-eye and a top-down picture
     of a street or spot, to check paint and roundabouts by eye.
+- 2026-11-18, traffic courtesy and Mark's notes:
+  - Other cars give way (`TrafficManager._must_give_way`, numbers under "Giving way" in
+    `traffic.tres`): after a stop or yield sign a car waits until cross traffic without
+    one, the player included, is more than 5 s away; a car turning across oncoming
+    traffic waits for a 5 s gap, at green lights too; at an all-way stop or unsigned
+    junction it lets the player go when the player is there first; anything still in the
+    junction is waited for; after 8 s a car goes anyway. 420 of Bend's 440 stop signs are
+    mapped on the side street a few metres before the junction, so signs are tied to the
+    first junction within 30 m (`_link_controls`). Junction claims now cover every
+    junction of two or more ways (T junctions had none). `tests/give_way_test.gd`.
+  - Drivers keep a habit over the limit: careful 0 to 8 mph, erratic 5 to 15 (Mark:
+    Oregon drivers commonly run up to 10 over). Measured: half the samples over the
+    limit, 151 of 2932 more than 5 mph over.
+  - Signal poles stood in the lanes of the wider road at junctions of a narrow and a
+    wide street (Greenwood Avenue at 3rd Street): they are now set past the widest
+    crossing road.
+  - "Traffic laws: on / off" in the pause menu (free driving; the other cars still obey).
+  - Braking: new `tools/brake_bench.gd`. Full pedal from 60 mph: sedan 39 m (1.07 g),
+    trucks 1.2 to 1.4 g (too strong, not changed yet); half pedal about 0.45 g. Perf
+    events carry `brake_max` and `decel_max_g`, and the report says when the pedal never
+    read fully pressed.
+  - Fixed: a tile unloaded while its collision shape was queued printed script errors
+    after a restart.
 - Still open for Phase 4: Mark's 15 minute drive, railway crossings (railways are not
   fetched yet; see the Cannonball notes), the hood and dash against his seat, and
   the main menu in the headset (the drive starts straight into the selected city, so the

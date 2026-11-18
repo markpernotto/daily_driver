@@ -13,6 +13,8 @@ const TILES_DIR := "res://world/tiles"
 static var vehicle: CarSpec = null
 static var vehicle_path: String = ""
 static var city: String = ""
+## Traffic laws enforced (pause menu switch); off is free driving.
+static var rules_on: bool = true
 
 static var vehicle_paths: PackedStringArray = []
 static var city_ids: PackedStringArray = []

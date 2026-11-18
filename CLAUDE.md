@@ -123,6 +123,13 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   (`_segment_on_edge`), never `Array.find` on one id: roundabouts are closed loops and
   472 Bend edges repeat a node, and the old lookup had cars queuing behind phantoms.
   Roundabout nodes take no junction claims; claims time out when the holder sits still.
+  Giving way (`_must_give_way`, `_approach` index of who is heading for each junction,
+  player included): stop/yield approaches wait for uncontrolled cross traffic within
+  `give_way_gap_s`, turns across oncoming traffic wait for a gap, equal-priority junctions
+  let the player go first. Most OSM stop signs sit on the way before the junction;
+  `_link_controls` ties them to it (`_controlled`). Drivers keep `*_over_mph` over the
+  limit. `tests/give_way_test.gd -- --city bend`; `tools/brake_bench.gd` for stopping
+  distances. Pause menu "Traffic laws" switches the RulesEngine off (`Session.rules_on`).
   Each `TrafficCar.why` names what last capped its speed. Cars think at `think_hz` (15,
   staggered) and move every tick; 90 Hz thinking for 45 cars cost 33 ms a frame on the
   Quest. A car within `player_clear_m` of the player is removed. `on_fps` thins traffic

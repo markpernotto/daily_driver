@@ -77,8 +77,13 @@ func setup(tile_world: TileWorld, vehicle: CarController, cfg: RulesConfig) -> v
 		(_restrictions_from[frm] as Array).append(r)
 
 
+## Off: free driving with no infractions, praise or fines (pause menu "Traffic laws").
+## The other cars keep obeying the rules either way. Kept across restarts in `Session`.
+var enabled := true
+
+
 func _physics_process(delta: float) -> void:
-	if car == null or not car.is_inside_tree():
+	if car == null or not car.is_inside_tree() or not enabled:
 		return
 	_timer -= delta
 	if _timer > 0.0:

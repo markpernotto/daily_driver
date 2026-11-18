@@ -215,7 +215,16 @@ func _build_heads(nid: int) -> void:
 		# Mast arm: pole on the far-right corner, arm out over the approach lanes, head
 		# hanging over the middle of the lanes coming toward the signal.
 		var lane_mid := 0.0 if oneway else half * 0.5
-		var base: Vector3 = sig["pos"] + dir * (half + config.far_side_extra_m) + right * (half + 1.0)
+		# Past the junction by the widest road crossing this approach, not by the
+		# approach's own width: a narrow street's pole stood in the lanes of the wide road
+		# it crosses (Greenwood Avenue at 3rd Street).
+		var cross_half := half
+		for o: Dictionary in sig["approaches"]:
+			var od: Vector3 = sig["pos"] - (o["from"] as Vector3)
+			od.y = 0.0
+			if od.length_squared() > 0.01 and absf(od.normalized().dot(dir)) < 0.7:
+				cross_half = maxf(cross_half, float(o["width"]) * 0.5)
+		var base: Vector3 = sig["pos"] + dir * (cross_half + config.far_side_extra_m) + right * (half + 1.0)
 		var root := Node3D.new()
 		add_child(root)
 		root.global_position = Vector3(base.x, sig["pos"].y, base.z)

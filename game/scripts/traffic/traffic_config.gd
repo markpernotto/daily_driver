@@ -81,16 +81,41 @@ extends Resource
 ## A claim is dropped when its holder has sat still this long (queued, or waiting on the
 ## car that waits on it), so junctions cannot gridlock.
 @export var junction_claim_timeout_s: float = 4.0
-@export var max_speed_mps: float = 24.0
+@export var max_speed_mps: float = 31.0
 @export var car_length_m: float = 4.5
 @export var car_width_m: float = 1.85
+@export_group("Giving way")
+## Who goes first at junctions without a signal, and on left turns. A car with a stop or
+## yield sign waits after its stop until cross traffic without one (the player too) is
+## more than `give_way_gap_s` from the junction; a car turning across oncoming traffic
+## waits for the same gap, at signals too; at an all-way stop or an unsigned junction a
+## car lets the player go when the player is there first. Erratic drivers take
+## `erratic_gap_share` of the gap.
+@export var give_way_gap_s: float = 5.0
+@export var erratic_gap_share: float = 0.6
+## Vehicles this far from a junction (m) count as approaching it.
+@export var give_way_look_m: float = 70.0
+## A car decides whether to give way from this far out, so it can slow in time.
+@export var give_way_decide_m: float = 30.0
+## A vehicle this far past a junction's centre (m) is still in it.
+@export var junction_inside_m: float = 6.0
+## A stop or yield sign mapped on the way before a junction (most OSM stop signs are)
+## belongs to the first junction within this distance (m) in its direction.
+@export var sign_to_junction_m: float = 30.0
+## Waiting longer than this, a car goes anyway (nothing gridlocks).
+@export var give_way_timeout_s: float = 8.0
+
 ## On a road with more than one lane each way, a car moves to the inner lane for a turn
 ## across oncoming traffic sharper than this (degrees); otherwise it keeps to the kerb lane.
 @export var far_lane_turn_deg: float = 30.0
 
 @export_group("Personalities")
 ## Careful drivers: speed factor range and headway.
-@export var careful_speed_factor: Vector2 = Vector2(0.9, 1.0)
+@export var careful_speed_factor: Vector2 = Vector2(0.95, 1.0)
+## Miles per hour over the limit each driver habitually keeps (drawn per car in this
+## range). Oregon drivers commonly run up to 10 over (Mark, 2026-11-18).
+@export var careful_over_mph: Vector2 = Vector2(0.0, 8.0)
+@export var erratic_over_mph: Vector2 = Vector2(5.0, 15.0)
 ## Erratic drivers: faster, closer, and these habits.
 @export var erratic_speed_factor: Vector2 = Vector2(1.05, 1.3)
 @export var erratic_gap_s: float = 0.8

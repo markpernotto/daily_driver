@@ -31,6 +31,13 @@ var _claims: Dictionary = {}          # node id → car id
 var _claim_since: Dictionary = {}     # node id → seconds when the claim was taken
 var _lanes: Dictionary = {}           # "edge_dir" → Array of [t, car or null(player), speed]
 var _player_lane: Dictionary = {}
+## node id → Array of approaches [car or null (player), edge, dir, metres to the node
+## (negative: past it, still inside), speed, flat heading], rebuilt with the lane index.
+var _approach: Dictionary = {}
+## "node_edge_dir" → true for every approach to a junction that has a stop or yield sign:
+## at the junction itself, or (as most OSM stop signs are mapped) on the way a few metres
+## before it.
+var _controlled: Dictionary = {}
 var _next_id := 1
 var _rng := RandomNumberGenerator.new()
 var _spawn_timer := 0.0
@@ -74,6 +81,7 @@ func setup(tile_world: TileWorld, road_graph: RoadGraph, traffic_signals: Traffi
 		var t := str(c.get("type", ""))
 		if t == "stop" or t == "give_way":
 			_controls[int(c["node"])] = c
+	_link_controls()
 	for r: Dictionary in g.get("restrictions", []):
 		var frm := int(r.get("from_way", -1))
 		if not _restrictions_from.has(frm):
@@ -275,7 +283,7 @@ func _spawn_one(center: Vector3) -> TrafficCar:
 		var frac := (a.lerp(b, 0.0)).distance_to(mid) / maxf(a.distance_to(b), 0.01)
 		car.s = (frac if dir == 1 else 1.0 - frac) * car.seg_len()
 		var limit := float(e.get("maxspeed_mps", 11.0))
-		car.speed = minf(limit * car.speed_factor * 0.7, config.max_speed_mps)
+		car.speed = minf((limit * car.speed_factor + car.over_mps) * 0.7, config.max_speed_mps)
 		_place(car, 0.0)
 		return car
 	return null
@@ -291,7 +299,9 @@ func _give_personality(car: TrafficCar) -> void:
 		car.signals_turns = _rng.randf() > config.no_signal_prob
 		car.wobble = config.wobble_m * _rng.randf()
 		car.brake_check_t = _rng.randf_range(10.0, config.brake_check_every_s)
+		car.over_mps = _rng.randf_range(config.erratic_over_mph.x, config.erratic_over_mph.y) * 0.44704
 	else:
+		car.over_mps = _rng.randf_range(config.careful_over_mph.x, config.careful_over_mph.y) * 0.44704
 		car.speed_factor = _rng.randf_range(config.careful_speed_factor.x, config.careful_speed_factor.y)
 		car.gap_s = config.follow_gap_s
 
@@ -517,6 +527,7 @@ func _index_lanes() -> void:
 		car.edge_dir = dir
 		var t := _t_on_edge(ei, car.path[car.seg], car.path[car.seg + 1], car.s)
 		_lane_add("%d_%d" % [ei, dir], t.x, car, car.speed)
+	_index_approaches()
 	# The player is traffic too.
 	_player_lane = {}
 	var hit := world.nearest_edge(player.global_position)
@@ -546,6 +557,124 @@ func _index_lanes() -> void:
 			var pspeed: float = float(sp) if sp != null else 0.0
 			_lane_add("%d_%d" % [ei, dir], t, null, absf(pspeed))
 			_player_lane = {"edge": ei, "dir": dir, "t": t}
+			# Junctions ahead of the player (and the one it is still crossing).
+			var nodes: Array = _edges[ei]["nodes"]
+			var flat := forward
+			flat.y = 0.0
+			flat = flat.normalized()
+			var found := 0
+			var order := range(nodes.size()) if dir == 1 else range(nodes.size() - 1, -1, -1)
+			for i: int in order:
+				var along: float = cum[i] if dir == 1 else length - cum[i]
+				var d: float = along - t
+				if d < -config.junction_inside_m:
+					continue
+				if d > config.give_way_look_m or found >= 2:
+					break
+				var nid := int(nodes[i])
+				if (_ways_at_node.get(nid, []) as Array).size() >= 2:
+					_approach_add(nid, [null, ei, dir, d, absf(pspeed), flat])
+					found += 1
+
+
+func _approach_add(nid: int, entry: Array) -> void:
+	if not _approach.has(nid):
+		_approach[nid] = []
+	(_approach[nid] as Array).append(entry)
+
+
+## Where every traffic car is heading: the next junctions on its path within
+## `give_way_look_m`, and the one it is still inside.
+func _index_approaches() -> void:
+	_approach.clear()
+	for car in cars:
+		if car.path.size() < 2 or car.seg >= car.path.size() - 1:
+			continue
+		var behind := car.path[car.seg]
+		if car.s < config.junction_inside_m and (_ways_at_node.get(behind, []) as Array).size() >= 2:
+			_approach_add(behind, [car, car.edge_index, car.edge_dir, -car.s, car.speed, car.heading])
+		var dist := car.seg_len() - car.s
+		var k := car.seg + 1
+		var found := 0
+		while k < car.path.size() and dist < config.give_way_look_m and found < 2:
+			var nid := car.path[k]
+			if (_ways_at_node.get(nid, []) as Array).size() >= 2:
+				var ei := _edge_between(car.path[k - 1], nid)
+				var dir := _dir_on_edge(ei, car.path[k - 1], nid) if ei >= 0 else 1
+				_approach_add(nid, [car, ei, dir, dist, car.speed, _flat_dir(car.path[k - 1], nid)])
+				found += 1
+			if k + 1 < car.path.size():
+				dist += car.path_pts[k].distance_to(car.path_pts[k + 1])
+			k += 1
+
+
+## Ties each stop or yield sign to the junction approaches it guards (`_controlled`).
+func _link_controls() -> void:
+	for nid: int in _controls:
+		var c: Dictionary = _controls[nid]
+		for ei: int in _ways_at_node.get(nid, []):
+			var nodes: Array = _edges[ei]["nodes"]
+			var cum := _cum_for(ei)
+			for i in nodes.size():
+				if int(nodes[i]) != nid:
+					continue
+				for dir in [1, -1]:
+					if not _control_applies(c, nid, ei, dir):
+						continue
+					# Walk on in the direction of travel to the junction the sign is for.
+					var j := i
+					while j >= 0 and j < nodes.size():
+						var jid := int(nodes[j])
+						if absf(cum[j] - cum[i]) > config.sign_to_junction_m:
+							break
+						if (_ways_at_node.get(jid, []) as Array).size() >= 2:
+							_controlled["%d_%d_%d" % [jid, ei, dir]] = true
+							break
+						j += dir
+
+
+func _is_controlled(nid: int, ei: int, dir: int) -> bool:
+	return _controlled.has("%d_%d_%d" % [nid, ei, dir])
+
+
+## Why `car`, approaching junction `nid` along edge `e_in`, must wait there, or "".
+func _must_give_way(car: TrafficCar, nid: int, e_in: int, dir_in: int, k: int, dist_node: float, lit: bool) -> String:
+	var me_ctrl := _is_controlled(nid, e_in, dir_in)
+	var my_dir := _flat_dir(car.path[k - 1], nid)
+	var across := k + 1 < car.path.size() and _turns_far(car.path[k - 1], nid, car.path[k + 1])
+	var gap := config.give_way_gap_s * (config.erratic_gap_share if car.erratic else 1.0)
+	for a: Array in _approach.get(nid, []):
+		if a[0] == car:
+			continue
+		var heading: Vector3 = a[5]
+		var same := heading.dot(my_dir)
+		if same > 0.7:
+			continue  # going my way: ahead of me or behind me, following handles it
+		var a_dist: float = a[3]
+		var a_speed: float = a[4]
+		var moving := a_speed > 0.5
+		var eta := INF
+		if moving:
+			eta = maxf(a_dist, 0.0) / a_speed
+		var is_player: bool = a[0] == null
+		if same < -0.7:
+			# Oncoming: only a turn across its path waits for it.
+			if across and eta < gap:
+				return "oncoming"
+			continue
+		if lit:
+			continue  # the lights decide crossing traffic
+		if moving and a_dist < 0.0:
+			return "junction busy"
+		var a_ctrl := int(a[1]) >= 0 and _is_controlled(nid, int(a[1]), int(a[2]))
+		if me_ctrl and not a_ctrl and eta < gap:
+			return "cross traffic"
+		if is_player and me_ctrl == a_ctrl and a_dist < config.junction_claim_m + config.stop_line_m:
+			# Equal priority (all-way stop, unsigned junction): the player goes first when
+			# it is closer, or already waiting at its line.
+			if a_dist < dist_node or not moving:
+				return "your turn"
+	return ""
 
 
 func _lane_add(key: String, t: float, car: TrafficCar, speed: float) -> void:
@@ -616,7 +745,7 @@ func _think(car: TrafficCar, delta: float) -> void:
 		car.edge_index = ei
 	var e: Dictionary = _edges[ei] if ei >= 0 else {}
 	var limit := float(e.get("maxspeed_mps", 11.0)) if ei >= 0 else 11.0
-	var v_target := minf(limit * car.speed_factor, config.max_speed_mps)
+	var v_target := minf(limit * car.speed_factor + car.over_mps, config.max_speed_mps)
 	car.why = "limit"
 	var b := config.brake_mps2
 	var now := Time.get_ticks_msec() / 1000.0
@@ -694,7 +823,7 @@ func _think(car: TrafficCar, delta: float) -> void:
 			if dist_node > 1.0 and roundabout_cars_near(entry_pos, config.roundabout_gap_m) > 0:
 				v_target = _cap(car, v_target, _v_allowed(0.0, maxf(dist_node - 3.0, 0.0), b), "roundabout gap")
 		# Uncontrolled junction: one car at a time from different streets.
-		if e_in >= 0 and not in_rb and not out_rb and (_ways_at_node.get(nid, []) as Array).size() >= 3 and (signals == null or signals.phase_for(nid, e_in, dir_in) < 0):
+		if e_in >= 0 and not in_rb and not out_rb and (_ways_at_node.get(nid, []) as Array).size() >= 2 and (signals == null or signals.phase_for(nid, e_in, dir_in) < 0):
 			if dist_node < config.junction_claim_m:
 				var holder: int = _claims.get(nid, -1)
 				if holder >= 0 and holder != car.id and _claim_stale(nid, holder):
@@ -707,6 +836,21 @@ func _think(car: TrafficCar, delta: float) -> void:
 					car.claimed_node = nid
 				elif _holder_elsewhere(holder, car):
 					v_target = _cap(car, v_target, _v_allowed(0.0, maxf(dist_node - 4.0, 0.0), b), "junction held")
+		# Giving way: cross traffic with priority, oncoming traffic on a turn across it,
+		# and the player when the player is at an equal-priority junction first.
+		if e_in >= 0 and not in_rb and not out_rb and dist_node > 0.5 and dist_node < config.give_way_decide_m and not car.gave_way.has(nid):
+			var lit := signals != null and signals.phase_for(nid, e_in, dir_in) >= 0
+			var reason := _must_give_way(car, nid, e_in, dir_in, k, dist_node, lit)
+			if reason != "":
+				if car.give_way_node != nid:
+					car.give_way_node = nid
+					car.give_way_s = 0.0
+				if car.speed < 0.5:
+					car.give_way_s += delta
+				if car.give_way_s > config.give_way_timeout_s:
+					car.gave_way[nid] = true
+				else:
+					v_target = _cap(car, v_target, _stop_speed(dist_node - config.stop_line_m), reason)
 		if k + 1 < car.path.size():
 			dist += car.path_pts[k].distance_to(car.path_pts[k + 1])
 		k += 1
@@ -768,6 +912,7 @@ func _move(car: TrafficCar, delta: float) -> void:
 		var passed := car.path[car.seg + 1]
 		car.seg += 1
 		car.served.erase(car.path[car.seg - 1])
+		car.gave_way.erase(car.path[car.seg - 1])
 		if car.claimed_node == passed:
 			pass  # released once 6 m past, below
 		car.edge_index = -1

@@ -125,6 +125,14 @@ def report(path):
             print("  t=%6.0f s  %s" % (t - events[0]["t"], text))
     print("\nBumps")
     jolts(events)
+    br = [e for e in events if e.get("type") == "perf" and "brake_max" in e]
+    if br:
+        print("\nBraking (brake pedal as read, 1.00 = fully pressed; deceleration in g)")
+        top = max(e["brake_max"] for e in br)
+        dec = max(e.get("decel_max_g", 0) for e in br)
+        print("  hardest press %.2f, hardest stop %.2f g (full pedal on the sedan is about 1 g)" % (top, dec))
+        if top < 0.9:
+            print("  the pedal never read fully pressed: check the brake calibration")
     print("\nRules")
     rules(events)
 

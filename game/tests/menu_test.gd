@@ -80,6 +80,13 @@ func _initialize() -> void:
 	menu._cursor = i
 	menu.list_select()
 	_check(menu.visible and menu._cursor == i and str(menu._entries[i][0]) != before, "traffic cycled, menu re-shown with the cursor kept")
+	i = _find(menu, "Traffic laws:")
+	menu._cursor = i
+	menu.list_select()
+	_check(not world._rules.enabled and not Session.rules_on and str(menu._entries[i][0]).contains("off"), "traffic laws switch off")
+	menu._cursor = _find(menu, "Traffic laws:")
+	menu.list_select()
+	_check(world._rules.enabled and Session.rules_on, "and back on")
 	menu.list_move(-1)
 	menu._cursor = 0
 	menu.list_select()
