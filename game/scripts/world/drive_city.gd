@@ -33,6 +33,7 @@ var _traffic: TrafficManager
 var _signs: SpeedSigns
 var _lesson: Lesson
 var _lesson_pick := false
+var _bench_fov := 0
 var _rig: XrRig
 
 
@@ -345,9 +346,12 @@ func _menu_entries() -> Array:
 			_pause.hide_menu()
 			get_tree().reload_current_scene()],
 	]
-	if Session.city_ids.size() > 1:
-		entries.append(["City: %s  (next)" % _world.city_name(), func() -> void:
-			Session.cycle_city()
+	# One entry per other city, named, so the list shows where each one goes.
+	for id: String in Session.city_ids:
+		if id == Session.city:
+			continue
+		entries.append(["Drive in %s" % Session.city_display_name(id), func() -> void:
+			Session.city = id
 			Session.has_resume = false
 			Session.lesson_path = ""
 			_pause.hide_menu()
@@ -444,6 +448,60 @@ func _unhandled_input(event: InputEvent) -> void:
 			_end_lesson()
 			_nav.clear_destination()
 			_hud.call("toast", "Free drive")
+		elif OS.is_debug_build() and key >= KEY_F1 and key <= KEY_F12:
+			_bench_key(key)
+
+
+## Debug builds only: F keys sent over adb (`input keyevent KEYCODE_F5`...) for headset
+## bench work without the menu. F5 next city; F6..F12 hide or show one part of the scene
+## (buildings, signals, signs, trees, dash, terrain, roads) to find what breaks a view.
+func _bench_key(key: int) -> void:
+	var xr := XRServer.find_interface("OpenXR") as OpenXRInterface
+	var vp := get_viewport()
+	if key == KEY_F1 and xr != null:
+		# Cycle: off, 1, 2, 3 fixed, then 1, 2, 3 dynamic.
+		_bench_fov = (_bench_fov + 1) % 7
+		xr.foveation_level = 0 if _bench_fov == 0 else (_bench_fov - 1) % 3 + 1
+		xr.foveation_dynamic = _bench_fov >= 4
+	elif key == KEY_F2:
+		vp.msaa_3d = Viewport.MSAA_DISABLED if vp.msaa_3d != Viewport.MSAA_DISABLED else Viewport.MSAA_4X
+	elif key == KEY_F3:
+		vp.use_xr = not vp.use_xr
+		vp.use_xr = not vp.use_xr
+	if key <= KEY_F4:
+		print("bench: F%d foveation %s dynamic %s, msaa %d, render target %s, viewport %s, scale %.2f, %d draws, %d objects, %d primitives" % [
+			key - KEY_F1 + 1, xr.foveation_level if xr else -1, xr.foveation_dynamic if xr else false,
+			vp.msaa_3d, xr.get_render_target_size() if xr else Vector2.ZERO, vp.size, vp.scaling_3d_scale,
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+		return
+	if key == KEY_F5:
+		Session.cycle_city()
+		Session.has_resume = false
+		get_tree().reload_current_scene()
+		return
+	var layers := {KEY_F6: ["roofs"] + range(12).map(func(i: int) -> String: return "walls_%d" % i), KEY_F9: ["trunks", "canopy"], KEY_F11: ["terrain"],
+		KEY_F12: ["roads", "markings_center", "markings_lane", "curbs", "aprons", "paint"]}
+	var shown := true
+	if key == KEY_F7:
+		_signals.visible = not _signals.visible
+		shown = _signals.visible
+	elif key == KEY_F8:
+		_signs.visible = not _signs.visible
+		shown = _signs.visible
+	elif key == KEY_F10:
+		if _rig.dash != null:
+			_rig.dash.visible = not _rig.dash.visible
+			shown = _rig.dash.visible
+	elif layers.has(key):
+		var names: Array = layers[key]
+		for mi in _world.find_children("*", "MeshInstance3D", true, false):
+			if names.has(String(mi.name)):
+				(mi as Node3D).visible = not (mi as Node3D).visible
+				shown = (mi as Node3D).visible
+	print("bench: F%d now %s, %d draws" % [key - KEY_F1 + 1, "shown" if shown else "hidden",
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 
 
 ## Keys from the pause menu. Runs while the tree is paused (signals are not paused).

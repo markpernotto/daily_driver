@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-18: Manhattan grey view in the headset fixed
+
+- Manhattan showed for a second in the headset, then each eye went to one blurred grey.
+  Bench-tested on the Quest with new debug keys: any foveation setting caused it, off fixed
+  it at the same frame rate (about 69 fps, GPU about 82 %). Foveation is now off.
+- Tile meshes import without Godot's generated LODs; the Quest apk went from 1.1 GB to 754 MB.
+- Pause menu lists each other city by name ("Drive in Manhattan, New York") instead of
+  "City: Bend (next)".
+- Debug builds: F1..F12 bench keys over adb (city switch, hide parts of the scene, foveation,
+  MSAA, render stats).
+
 ## Phase 0: Hardware smoke test (in progress, started 2026-10-31)
 
 - Repo scaffold: pipeline, relay, Godot project, docs.

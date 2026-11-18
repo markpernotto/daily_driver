@@ -87,7 +87,10 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   `Godot --headless --path game --quit-after 60 -- --debug-input`. Relay decoder e2e:
   `uv run relay --fake` in `relay/`, then `Godot --headless --path game -s tests/relay_smoke.gd`.
 - `xr/openxr/enabled.macos=false` keeps the Mac build flat and quiet; the Quest build has XR on.
-  Quest performance settings live in `project.godot` (4x MSAA, foveation level 3 dynamic) and
+  Quest performance settings live in `project.godot` (4x MSAA, foveation off: any level, fixed
+  or dynamic, turned Manhattan into one flat blurred colour per eye a second after it loaded,
+  found 2026-11-18; off cost no measurable fps; tile glbs import without generated LODs,
+  `[importer_defaults]`) and
   `xr.tres` (`shadows=false` turns the sun's shadows off when the rig attaches;
   `target_refresh_rate` 72: at 80 the app averaged 74 fps, a steady judder). Asking the
   Quest 3 for 90 Hz blanks the view (each eye one flat colour from the first frames, Godot
@@ -196,7 +199,9 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   session (APP_RESUME) took more than 15 s" in logcat, no process ever started) until
   `am force-stop` and `am start`. Screenshot before answering any headset dialog over
   adb (one was the shutdown confirmation). `quest.sh mirror` (scrcpy) and `quest.sh
-  shot` show the view on the Mac. The pause menu can be driven over adb with
+  shot` show the view on the Mac. Debug builds take F1..F12 over adb (`input keyevent KEYCODE_F5`): F5 next city, F6..F12
+  hide or show buildings, signals, signs, trees, dash, terrain, roads, F1 cycles foveation,
+  F2 MSAA, F4 prints render stats (`_bench_key` in drive_city.gd). The pause menu can be driven over adb with
   KEYCODE_ESCAPE, DPAD_DOWN and ENTER, which is how the tile-loading bench teleports the
   car around the city.
 - Placing the car on a road always goes through `TileWorld.lane_transform(hit, facing)`:

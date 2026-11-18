@@ -18,6 +18,7 @@ static var rules_on: bool = true
 
 static var vehicle_paths: PackedStringArray = []
 static var city_ids: PackedStringArray = []
+static var _city_names: Dictionary = {}
 static var _scanned := false
 ## Set by the pause menu before reloading the drive scene so the new vehicle appears where
 ## the old one was instead of at the default spawn.
@@ -94,6 +95,25 @@ static func cycle_city(step: int = 1) -> void:
 		return
 	var i := maxi(city_ids.find(city), 0)
 	city = city_ids[posmod(i + step, city_ids.size())]
+
+
+## A city's display name without parsing its whole tiles.json (megabytes): the "city"
+## block sits in the first few hundred bytes. Cached; falls back to the id.
+static func city_display_name(id: String) -> String:
+	if _city_names.has(id):
+		return _city_names[id]
+	var name := id.capitalize()
+	var f := FileAccess.open(TILES_DIR + "/" + id + "/tiles.json", FileAccess.READ)
+	if f != null:
+		var head := f.get_buffer(4096).get_string_from_utf8()
+		var at := head.find('"city": {')
+		var end := head.find("}", at)
+		if at >= 0 and end > at:
+			var block: Variant = JSON.parse_string(head.substr(at + 8, end - at - 7))
+			if block is Dictionary:
+				name = str((block as Dictionary).get("name", name))
+	_city_names[id] = name
+	return name
 
 
 static func tiles_dir() -> String:

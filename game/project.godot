@@ -20,6 +20,12 @@ general/text_to_speech=true
 window/size/viewport_width=1600
 window/size/viewport_height=900
 
+[importer_defaults]
+
+scene={
+"meshes/generate_lods": false
+}
+
 [physics]
 
 common/physics_ticks_per_second=90
@@ -38,5 +44,5 @@ openxr/enabled=true
 openxr/startup_alert=false
 shaders/enabled=true
 openxr/enabled.macos=false
-openxr/foveation_level=3
-openxr/foveation_dynamic=true
+openxr/foveation_level=0
+openxr/foveation_dynamic=false
