@@ -18,3 +18,7 @@ extends Resource
 ## Ride roughness is only measured above this speed with every wheel on the ground
 ## (resets and drops are not road quality).
 @export var ride_min_speed_mps: float = 3.0
+## Braking is measured over this long while the brake is pressed with every wheel down.
+@export var brake_window_s: float = 0.5
+## A single-tick slowdown over this (g) is a crash or a reset, not braking.
+@export var brake_max_plausible_g: float = 2.0

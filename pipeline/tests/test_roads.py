@@ -367,3 +367,63 @@ def test_fill_rules_only_add_missing_tags():
     rules = [{"match": {"name": "W", "oneway": "yes"}, "fill": {"lanes": 2}}]
     osm = parse_overpass({"elements": els}, ["secondary"], None, rules)
     assert [w.lanes for w in osm.ways] == [2, 3]
+
+
+def test_point_paint_stop_line_and_crosswalk():
+    import numpy as np
+
+    from pipeline.config import Config
+    from pipeline.paint import point_paint
+    from pipeline.roads import Way, lane_layout
+
+    rc = Config.load("config.yaml").roads
+    w = Way(1, "residential", [1, 2, 3], {})
+    lay = lane_layout(w, 9.5, rc, "right")
+    # Heading -Z: node 2 is a stop sign facing traffic along the points; node 3 a crossing.
+    edge = {
+        "id": 1,
+        "highway": "residential",
+        "oneway": 0,
+        "width_m": 9.5,
+        "nodes": [1, 2, 3],
+        "points": [[0.0, 0.0, 0.0], [0.0, 0.0, -20.0], [0.0, 0.0, -40.0]],
+    }
+
+    class N:
+        def __init__(self, tags):
+            self.tags = tags
+
+    nodes = {
+        2: N({"highway": "stop", "direction": "forward"}),
+        3: N({"highway": "crossing", "crossing": "marked"}),
+    }
+    controls = [
+        {"node": 2, "type": "stop", "direction": "forward", "stop": "", "crossing": ""},
+        {"node": 3, "type": "crossing", "direction": "", "stop": "", "crossing": "marked"},
+    ]
+    cfg = {**rc["markings"]["points"]}
+    meshes = point_paint([edge], {1: lay}, nodes, controls, "right", cfg, 0.01)
+    stop = [v for _, v, _ in meshes if np.allclose(v[:, 2].mean(), -20.0, atol=0.5)]
+    assert len(stop) == 1
+    # Across the right-hand lane only (+X of -Z travel): from the centre line to the kerb.
+    assert stop[0][:, 0].min() == pytest.approx(0.0, abs=0.01)
+    assert stop[0][:, 0].max() == pytest.approx(9.5 / 2 - 0.3, abs=0.01)  # on to the kerb
+    bars = [v for _, v, _ in meshes if np.allclose(v[:, 2].mean(), -40.0, atol=0.5)]
+    assert len(bars) >= 6  # continental bars across the whole road
+
+
+def test_underpass_shape_is_rounded_and_keeps_clearance():
+    import numpy as np
+
+    from pipeline.roads import underpass_heights
+
+    s = np.arange(0.0, 400.0, 1.0)
+    h = np.zeros_like(s)
+    v = underpass_heights(h, s, [(200.0, -4.0, 0.0)], 0.07)
+    r = underpass_heights(h, s, [(200.0, -4.0, 0.0)], 0.07, 600.0, 20.0)
+    assert r[200] <= -4.0 + 1e-9  # clearance at the deck
+    assert (r <= v + 1e-9).all()  # never shallower than the plain dig
+    # Largest change of grade between neighbouring metres: the V's 7 % kink is gone.
+    kink_v = np.abs(np.diff(v, 2)).max()
+    kink_r = np.abs(np.diff(r, 2)).max()
+    assert kink_v > 0.06 and kink_r < 0.01

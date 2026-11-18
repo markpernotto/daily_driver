@@ -38,3 +38,6 @@ roads:
     primary_link: 25
     secondary_link: 25
     tertiary_link: 25
+  # Manhattan's side streets (residential, mostly one-way) are painted, unlike Bend's.
+  markings:
+    unmarked_classes: []

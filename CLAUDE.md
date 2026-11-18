@@ -173,7 +173,7 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   Deploy with `game/tools/quest.sh` (build, install, run, log, awake, asleep): it copies
   the Mac's `user://input_profile.json` to `game/input_profile.json` (gitignored) which
   `InputProfile.load_from` uses when the device has none. The Quest preset's exclude filter
-  ships Bend only; add a city there if Mark wants it in the headset. Bench testing with the
+  ships Bend and Manhattan (2026-11-18); add a city there if Mark wants it in the headset. Bench testing with the
   headset on the desk: `quest.sh awake` fakes the proximity sensor; waking it this way can
   re-raise the USB debugging prompt and adb then reports `unauthorized` until it is accepted
   in the headset. `quest.sh run`/`log` save the log under `game/export/quest_logs/`, `quest.sh fps`
@@ -191,7 +191,10 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   for an unattended stress run (the fake shifter cycles gears and the fake reset button
   fires every 13 s, so expect chaos, not driving). A headset that fell asleep wakes with
   its lock screen up (`KEYGUARD_DIALOG` in `dumpsys window`), which blocks launches:
-  `adb shell wm dismiss-keyguard`. Screenshot before answering any headset dialog over
+  `adb shell wm dismiss-keyguard`. Force-stop the app before `adb install`: an install
+  that killed it mid-run left the headset waiting on the dead copy ("Interstitial
+  session (APP_RESUME) took more than 15 s" in logcat, no process ever started) until
+  `am force-stop` and `am start`. Screenshot before answering any headset dialog over
   adb (one was the shutdown confirmation). `quest.sh mirror` (scrcpy) and `quest.sh
   shot` show the view on the Mac. The pause menu can be driven over adb with
   KEYCODE_ESCAPE, DPAD_DOWN and ENTER, which is how the tile-loading bench teleports the
@@ -234,6 +237,7 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   `CrossStreets.text` makes the HUD lines. `tests/cross_streets_test.gd -- --city bend`.
   HUD layout checks: `Godot --path game -s tools/dash_shot.gd -- --city bend --out <dir>`
   (needs a window) saves the dash panel as a PNG; look at it rather than guessing.
+  Stop lines, yield triangles and crosswalks: `pipeline/src/pipeline/paint.py`.
   Road paint and roundabouts: `tools/road_shot.gd -- --city bend --street "<name>"` (or
   `--at x,z --toward x,z`) saves a driver's-eye and a top-down PNG. Paint rules are in
   `pipeline/config.yaml` `roads.markings` (unmarked and no-edge classes), islands under

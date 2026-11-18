@@ -183,6 +183,9 @@ def lane_layout(way: Way, width: float, roads_cfg: dict, drive_side: str = "righ
             b = max(1, n - f)
         fwd, bwd = f, b
         centre = max(0, n - f - b) if way.lanes else 0
+        both = _int("lanes:both_ways")
+        if both:
+            centre = both
     count = fwd + bwd + centre
     room = width - bike_w * (int(bl) + int(br)) - 0.5
     lane_w = max(2.5, min(lane_cfg, room / max(count, 1)))
@@ -404,7 +407,15 @@ def marking_offsets(
     out: list[tuple[float, str]] = []
     if not way.oneway:
         if lay.centre_turn_m > 0:
-            out += [(lay.centre_turn_m / 2.0, "center"), (-lay.centre_turn_m / 2.0, "center")]
+            # A centre turn lane (both ways): solid yellow toward the through lanes,
+            # dashed yellow inside it.
+            h = lay.centre_turn_m / 2.0
+            out += [
+                (h, "center"),
+                (-h, "center"),
+                (h - 0.3, "center_dash"),
+                (-h + 0.3, "center_dash"),
+            ]
         else:
             out.append((0.0, "center"))
     # Lines between neighbouring lanes going the same way.
@@ -557,20 +568,49 @@ def shift_to_pins(
 
 
 def underpass_heights(
-    h: np.ndarray, s: np.ndarray, crossings: list[tuple[float, float, float]], grade: float
+    h: np.ndarray,
+    s: np.ndarray,
+    crossings: list[tuple[float, float, float]],
+    grade: float,
+    bottom_radius_m: float = 0.0,
+    round_m: float = 0.0,
 ) -> np.ndarray:
     """Dig a profile under bridges. Each crossing is (s_cross, max_height, half_span):
     samples within half_span of the crossing are void fill and get replaced by a straight
     line between the samples outside, then the whole profile is held at or below
-    max_height + grade x distance so the dip is drivable both ways."""
-    out = np.asarray(h, dtype=np.float64).copy()
-    for s_c, max_h, half in crossings:
+    max_height + grade x distance so the dip is drivable both ways.
+
+    A plain V launched the car off its top edge and slammed it at the bottom at speed.
+    With `bottom_radius_m` the bottom is a vertical curve of that radius (a hyperbola
+    that runs into the grade), and with `round_m` the dig's top edges are rounded over
+    that length; the dig only ever gets deeper, so clearance is kept."""
+    filled = np.asarray(h, dtype=np.float64).copy()
+    for s_c, _max_h, half in crossings:
         if half > 0:
             zone = np.abs(s - s_c) < half
             keep = ~zone
             if keep.sum() >= 2:
-                out[zone] = np.interp(s[zone], s[keep], out[keep])
-        out = np.minimum(out, max_h + grade * np.abs(s - s_c))
+                filled[zone] = np.interp(s[zone], s[keep], filled[keep])
+    out = filled.copy()
+    for s_c, max_h, _half in crossings:
+        x = np.abs(s - s_c)
+        if bottom_radius_m > 0:
+            a = bottom_radius_m * grade
+            out = np.minimum(out, max_h + grade * (np.sqrt(x * x + a * a) - a))
+        else:
+            out = np.minimum(out, max_h + grade * x)
+    if round_m > 0 and crossings and len(s) >= 2:
+        # Round the edges by lowering only: a moving average sits below a road that
+        # bends down (the top edge) and above one that bends up (the curved bottom), so
+        # taking the lower of the two, three times, rounds the top and keeps the bottom.
+        grid = np.arange(s[0], s[-1] + 1.0, 1.0)
+        g = np.interp(grid, s, out)
+        k = max(1, int(round_m))
+        kernel = np.ones(2 * k + 1) / (2 * k + 1)
+        for _ in range(3):
+            pad = np.pad(g, k, mode="edge")
+            g = np.minimum(g, np.convolve(pad, kernel, mode="same")[k:-k])
+        out = np.minimum(out, np.interp(s, grid, g))
     return out
 
 

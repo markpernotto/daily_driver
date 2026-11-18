@@ -11,6 +11,7 @@ import trimesh
 
 from pipeline.config import Config
 from pipeline.fetch_osm import OsmData
+from pipeline.paint import point_paint
 from pipeline.projection import LocalFrame
 from pipeline.roads import (
     Way,
@@ -104,12 +105,15 @@ def build_roads(
     for nid, ring_w in ring_nodes.items():
         node_max_width[nid] = ring_w
     drive_side = cfg.city.get("drive_side", "right")
+    layouts: dict = {}
+    surfaces: dict = {}  # way id → (centreline, left edge y, right edge y, half width)
     node_xyz: dict[int, np.ndarray] = {}
     mark_lift = float(rc["markings"]["lift_mm"]) / 1000.0
     dash_m = float(rc["markings"].get("lane_dash_m", 0.0))
     gap_m = float(rc["markings"].get("lane_gap_m", 0.0))
     mark_w = {
         "center": float(rc["markings"]["center_width_m"]),
+        "center_dash": float(rc["markings"]["center_width_m"]),
         "lane": float(rc["markings"]["line_width_m"]),
         "edge": float(rc["markings"]["line_width_m"]),
     }
@@ -148,6 +152,10 @@ def build_roads(
                 decks.append((dense, h, widths[w.osm_id], set(nids)))
     drop = float(tc.get("bridge_deck_m", 1.0)) + float(tc.get("underpass_clearance_m", 4.6))
     grade = float(tc.get("underpass_grade", 0.07))
+    shape = (
+        float(tc.get("underpass_bottom_radius_m", 0.0)),
+        float(tc.get("underpass_round_m", 0.0)),
+    )
     u_margin = float(tc.get("underpass_margin_m", 4.0))
     profiles: list[np.ndarray] = []
     dug: set[int] = set()  # junction nodes lowered for an underpass: they keep the dig
@@ -168,7 +176,7 @@ def build_roads(
             h = underpass_heights(h, s, crossings, grade)
             h = smooth_heights(h, *sm_args)
             h = pin_heights(h, s, pins, margin)
-            h = underpass_heights(h, s, [(sc, mh, 0.0) for sc, mh, _ in crossings], grade)
+            h = underpass_heights(h, s, [(sc, mh, 0.0) for sc, mh, _ in crossings], grade, *shape)
             if crossings:
                 for k, n in enumerate(nids):
                     if undug[orig_idx[k]] - h[orig_idx[k]] > 0.05:
@@ -221,7 +229,7 @@ def build_roads(
                     if node_h[n] < h[orig_idx[k]] - 0.01
                 ]
                 if low:
-                    profiles[i] = underpass_heights(h, s, low, grade)
+                    profiles[i] = underpass_heights(h, s, low, grade, *shape)
                     changed = True
             if not changed:
                 break
@@ -230,6 +238,7 @@ def build_roads(
     graph_tol = float(rc.get("graph_height_tol_m", 0.3))
     synthetic = SYNTHETIC_NODE_BASE
     arm_floor: dict[int, float] = defaultdict(lambda: np.inf)  # lowest arm at the disc edge
+    arm_ceil: dict[int, float] = defaultdict(lambda: -np.inf)  # highest arm at the disc edge
     for (w, dense, orig_idx, nids), h in zip(geom, profiles, strict=True):
         width = widths[w.osm_id]
         if hf is not None and not w.is_bridge:
@@ -238,8 +247,17 @@ def build_roads(
             )
             carve_xz.append(fine[:, [0, 2]])
             carve_h.append(fine[:, 1])
-            carve_r.append(np.full(len(fine), width / 2.0 + float(tc["carve_margin_m"])))
-            carve_inner.append(np.full(len(fine), width / 2.0 + 0.5))
+            # In a cutting (the road below the natural ground, as under a bridge) the
+            # flat floor reaches 1.5 grid steps past the edge: with 5 m between ground
+            # vertices, the cut slope began inside the ribbon, the edges were lifted
+            # onto it and the road rode 0.75 m above its dug height (Franklin Avenue).
+            natural = hf.height_at(fine[:, 0], fine[:, 2])  # absolute, like h
+            cut = natural - fine[:, 1] > float(tc.get("cutting_depth_m", 0.5))
+            floor = np.where(cut, 1.5 * hf.spacing, 0.5)
+            carve_inner.append(width / 2.0 + floor)
+            carve_r.append(
+                np.maximum(width / 2.0 + float(tc["carve_margin_m"]), width / 2.0 + floor + 1.0)
+            )
         if hf is not None:
             # Extra graph nodes where the profile leaves the node-to-node line.
             picks = profile_breakpoints(polyline_s(dense), h, orig_idx, graph_tol)
@@ -261,8 +279,11 @@ def build_roads(
             if node_degree[nid] >= 2:
                 radius = node_max_width[nid] / 2.0
                 junctions.append((p, radius))
-                arm_floor[nid] = min(arm_floor[nid], arm_edge_height(xyz, int(orig_idx[k]), radius))
+                edge_h = arm_edge_height(xyz, int(orig_idx[k]), radius)
+                arm_floor[nid] = min(arm_floor[nid], edge_h)
+                arm_ceil[nid] = max(arm_ceil[nid], edge_h, float(p[1]))
         layout = lane_layout(w, width, rc, drive_side)
+        layouts[w.osm_id] = layout
         pending.append((w, xyz, width, lift, junctions, layout))
         edges.append(
             {
@@ -318,6 +339,7 @@ def build_roads(
             left_y = smooth_raise(xyz[:, 1], tl, k)
             right_y = smooth_raise(xyz[:, 1], tr, k)
         road_meshes.append(ribbon_mesh(xyz, width, left_y, right_y))
+        surfaces[w.osm_id] = (xyz, left_y, right_y, half)
         if w.is_bridge and hf is not None:
             # Deck: an underside and two side faces so the span reads as a bridge.
             deck = float(tc.get("bridge_deck_m", 1.0))
@@ -368,8 +390,8 @@ def build_roads(
                 for off, kind in offsets:
                     line = offset_polyline(xyz[idx], off)
                     line[:, 1] = height_across(left_y[idx], right_y[idx], half, off) + mark_lift
-                    target = center_meshes if kind == "center" else lane_meshes
-                    if kind == "lane" and dash_m > 0:
+                    target = center_meshes if kind.startswith("center") else lane_meshes
+                    if kind in ("lane", "center_dash") and dash_m > 0:
                         target += [
                             ribbon_mesh(d, mark_w[kind]) for d in dash_runs(line, dash_m, gap_m)
                         ]
@@ -388,7 +410,28 @@ def build_roads(
                 if tri is not None:
                     v, f = tri
                     v[:, 1] += mark_lift
-                    lane_meshes.append((v, f))
+                    lane_meshes.append((v, _face_up(v, f)))
+    # Stop lines, yield triangles and crosswalks from control and crossing nodes.
+    pc = rc["markings"].get("points", {})
+    if pc.get("enabled", True):
+        point_controls = [
+            {
+                "node": n.osm_id,
+                "type": n.tags.get("highway"),
+                "direction": n.tags.get("direction", ""),
+                "stop": n.tags.get("stop", ""),
+                "crossing": n.tags.get("crossing", ""),
+            }
+            for n in osm.control_nodes(cfg.control_node_tags)
+        ]
+        for eid, v, f in point_paint(
+            edges, layouts, osm.nodes, point_controls, drive_side, {**rbc, **pc}, 0.0
+        ):
+            # Each corner on the ribbon's own surface: on a cross-slope the edges sit
+            # higher than the centreline, and paint at centreline height sank into them.
+            if eid in surfaces:
+                v[:, 1] = _surface_y(surfaces[eid], v) + mark_lift
+            lane_meshes.append((v, _face_up(v, f)))
     # Junction discs where ≥ 2 ways meet (degree counts way memberships, so shared node ≥ 2).
     for nid, deg in node_degree.items():
         if deg >= 2 and nid in node_xyz:
@@ -403,6 +446,10 @@ def build_roads(
                 ground = hf.height_at(ring[:, 0], ring[:, 2]) - frame.base_elevation
                 ground_y = ground + float(rc["lift_m"]) + float(tc["carve_below_m"])
                 ring_y = np.maximum(ground_y, min(arm_floor[nid], center[1]))
+                # Nor above the roads it joins: under a bridge the roads are dug below the
+                # ground, and a disc on the ground stood 22 cm proud of them (Franklin
+                # Avenue under the Parkway).
+                ring_y = np.minimum(ring_y, arm_ceil[nid])
             road_meshes.append(disc_mesh(center, radius, ring_y=ring_y))
     controls = []
     for n in osm.control_nodes(cfg.control_node_tags):
@@ -434,6 +481,33 @@ def build_roads(
         "aprons": _concat(apron_meshes),
     }
     return layers, graph
+
+
+def _face_up(v: np.ndarray, f: np.ndarray) -> np.ndarray:
+    """Wind every triangle counter-clockwise seen from above, so paint is lit from its top
+    (a downward face shades dark grey even when drawn two-sided)."""
+    a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
+    up = np.cross(b - a, c - a)[:, 1] > 0
+    out = f.copy()
+    out[~up] = f[~up][:, ::-1]
+    return out
+
+
+def _surface_y(surface, pts: np.ndarray) -> np.ndarray:
+    """Height of a way's ribbon under each point (nearest centreline sample, then across
+    the ribbon between its edge heights)."""
+    xyz, left_y, right_y, half = surface
+    d = (pts[:, None, 0] - xyz[None, :, 0]) ** 2 + (pts[:, None, 2] - xyz[None, :, 2]) ** 2
+    i = np.argmin(d, axis=1)
+    j = np.clip(i + 1, 0, len(xyz) - 1)
+    k = np.clip(i - 1, 0, len(xyz) - 1)
+    t = xyz[j] - xyz[k]
+    t[:, 1] = 0.0
+    t /= np.maximum(np.linalg.norm(t, axis=1), 1e-6)[:, None]
+    left = np.column_stack([t[:, 2], np.zeros(len(t)), -t[:, 0]])
+    off = np.clip(np.einsum("ij,ij->i", pts - xyz[i], left), -half, half)
+    frac = (off + half) / (2.0 * half) if half > 0 else 0.5
+    return right_y[i] + (left_y[i] - right_y[i]) * frac
 
 
 def _ring_centres(rings: list[tuple[Way, np.ndarray]]) -> dict[int, np.ndarray]:

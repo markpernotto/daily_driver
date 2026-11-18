@@ -12,6 +12,8 @@ terrain:
   # the road's height minus carve_below_m, so no terrain pokes through the ribbon.
   carve_margin_m: 4.0
   carve_below_m: 0.05
+  # Road this far below the natural ground is in a cutting: its flat floor is widened.
+  cutting_depth_m: 0.5
   carve_sample_m: 1.0    # road centerline resampled this finely before grading
   # Shoulders blend back to natural ground over embankment_slope x the height difference
   # (2 = a 1:2 slope), at most embankment_max_m, so raised and sunken roads get banks.
@@ -27,6 +29,11 @@ terrain:
   abutment_margin_m: 10.0
   underpass_clearance_m: 4.6
   underpass_grade: 0.07
+  # The dip's shape: a vertical curve of this radius at the bottom and top edges rounded
+  # over this length (a plain V threw the car in the air at the top and slammed it at the
+  # bottom, Franklin Avenue under the railway at 80 mph, 2026-11-18).
+  underpass_bottom_radius_m: 600.0
+  underpass_round_m: 20.0   # moving-average half window, applied three times
   underpass_margin_m: 4.0  # extra plan margin around the deck treated as void fill
 
 roads:
@@ -120,6 +127,17 @@ roads:
     # Lines between lanes going the same way are dashed (US: 10 ft dash, 30 ft gap).
     lane_dash_m: 3.0
     lane_gap_m: 9.0
+    # Paint at points: stop lines at stop signs, signals and signalled crosswalks, yield
+    # triangles at yield signs (sizes under roundabouts:), crosswalks at marked crossings
+    # (bars along the road, or two lines when tagged crossing:markings=lines).
+    points:
+      enabled: true
+      stop_line_m: 0.45        # depth of a stop bar along the road
+      stop_line_back_m: 1.0    # back from the crossing road's edge
+      crosswalk_depth_m: 3.0
+      crosswalk_bar_m: 0.6
+      crosswalk_gap_m: 0.6
+      crosswalk_line_m: 0.3
     center_width_m: 0.15
     line_width_m: 0.1
     edge_inset_m: 0.25     # edge line center this far inside the ribbon edge
@@ -207,7 +225,9 @@ curbs:
   enabled: true
   # No kerbs on service roads or unclassified ones (in the US, minor rural roads with
   # gravel shoulders: the Pilot Butte summit road had kerbs and they threw the car).
-  skip_classes: [service, unclassified]
+  # No kerbs on rural roads or highways (Bend Parkway has shoulders, not kerbs: clipped
+  # at 100+ mph, 2026-11-18).
+  skip_classes: [service, unclassified, motorway, trunk, motorway_link, trunk_link]
   width_m: 0.3
   height_m: 0.15
   bridge_rail_m: 1.1     # railing height along bridge edges instead of a curb

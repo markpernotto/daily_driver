@@ -37,6 +37,7 @@ var _hit_cool := {}
 var _brake_max := 0.0
 var _decel_max := 0.0
 var _prev_speed := 0.0
+var _brake_hist: Array = []
 
 
 func setup(cfg: TelemetryConfig, vehicle: CarController, tile_world: TileWorld, traffic_manager: TrafficManager, xr_rig: XrRig, session_log: InfractionLog) -> void:
@@ -90,11 +91,26 @@ func _physics_process(delta: float) -> void:
 	if get_tree().paused or car == null or not car.is_inside_tree():
 		return
 	_jolt_cool -= delta
-	# How hard the driver brakes: the pedal as read (0..1) and the car's deceleration.
+	# How hard the driver brakes: the pedal as read (0..1) and the car's deceleration,
+	# averaged over `brake_window_s` while braking with every wheel down. A crash or a
+	# reset stops the car in one tick; anything over `brake_max_plausible_g` is one.
 	_brake_max = maxf(_brake_max, car.input.brake)
 	var sp := absf(car.speed_mps)
-	_decel_max = maxf(_decel_max, (_prev_speed - sp) / maxf(delta, 0.0001))
+	var down := true
+	for w: VehicleWheel3D in _wheels:
+		down = down and w.is_in_contact()
+	var tick_g := (_prev_speed - sp) / maxf(delta, 0.0001) / 9.81
 	_prev_speed = sp
+	if car.input.brake > 0.05 and down and tick_g < config.brake_max_plausible_g:
+		_brake_hist.append(sp)
+		var n := maxi(2, roundi(config.brake_window_s / delta))
+		if _brake_hist.size() > n:
+			_brake_hist.pop_front()
+		if _brake_hist.size() == n:
+			var g := (float(_brake_hist[0]) - sp) / (config.brake_window_s * 9.81)
+			_decel_max = maxf(_decel_max, g * 9.81)
+	else:
+		_brake_hist.clear()
 	var vy := car.linear_velocity.y
 	var a := (vy - _prev_vy) / maxf(delta, 0.0001)
 	_prev_vy = vy

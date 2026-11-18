@@ -2,7 +2,7 @@ extends SceneTree
 ## Headless: drive a street of a generated city at a steady speed and measure the ride the
 ## way DriveTelemetry does (vertical acceleration of the body with every wheel down), so a
 ## bumpy road can be checked after a pipeline change without the headset.
-##   godot --headless --path game -s tools/ride_bench.gd -- --city bend --street "Pilot Butte Road" [--mph 25] [--vehicle sedan]
+##   godot --headless --path game -s tools/ride_bench.gd -- --city bend --street "Pilot Butte Road" [--mph 25] [--vehicle sedan] [--near x,z]
 ## The car follows the street's graph line, a few metres right of centre, with a simple
 ## look-ahead steer; jolts are counted over TelemetryConfig.jolt_mps2.
 
@@ -38,6 +38,15 @@ func _initialize() -> void:
 		quit(1)
 		return
 	lines.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["pts"].size() > b["pts"].size())
+	# --near x,z: only the stretch of the street that passes within 150 m of a spot.
+	var near := _arg("--near", "")
+	if near != "":
+		var c := Vector3(float(near.split(",")[0]), 0.0, float(near.split(",")[1]))
+		lines = lines.filter(func(l: Dictionary) -> bool:
+			for p: Vector3 in l["pts"]:
+				if Vector2(p.x - c.x, p.z - c.z).length() < 150.0:
+					return true
+			return false)
 	var total := {"jolts": 0, "sq": 0.0, "n": 0, "max": 0.0, "max_at": Vector3.ZERO, "m": 0.0, "off": 0}
 	for line: Dictionary in lines.slice(0, 3):
 		var pts: PackedVector3Array = line["pts"]

@@ -49,6 +49,9 @@ build() {
 install() {
   need_device
   echo "installing $(du -h "$APK" | cut -f1) ..."
+  # Stopped first: an install that killed the running app left the headset waiting on
+  # the dead copy, and the app would not launch again until force-stopped.
+  $ADB shell am force-stop $PKG || true
   $ADB install -r -g "$APK"
 }
 

@@ -237,6 +237,17 @@ func _build_heads(nid: int) -> void:
 		pole.material_override = _mats["box"]
 		pole.position = Vector3(0, (config.head_height_m + 1.0) * 0.5, 0)
 		root.add_child(pole)
+		# Solid, like a real pole (the telemetry names it in `hit` events).
+		var body := StaticBody3D.new()
+		body.name = "signal pole"
+		var shape := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = 0.14
+		cyl.height = config.head_height_m + 1.0
+		shape.shape = cyl
+		body.add_child(shape)
+		body.position = pole.position
+		root.add_child(body)
 		var arm_len := (half + 1.0) - lane_mid
 		var arm := MeshInstance3D.new()
 		var am := CylinderMesh.new()

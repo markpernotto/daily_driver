@@ -642,6 +642,36 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
     read fully pressed.
   - Fixed: a tile unloaded while its collision shape was queued printed script errors
     after a restart.
+- 2026-11-18, road paint (`pipeline/src/pipeline/paint.py`, `roads.markings.points`):
+  stop lines at stop signs (on the side street's approach lanes, out to the kerb), at
+  signals (every approach, back from the crossing road) and before signalled
+  crosswalks; yield triangles at yield signs; crosswalks at marked crossings (bars
+  along the road, two lines where tagged `crossing:markings=lines`; unmarked ones get
+  none); centre turn lanes (`lanes:both_ways`) as solid yellow outside, dashed inside.
+  Point paint sits on the ribbon's own surface (`_surface_y`) and every paint triangle
+  faces up (`_face_up`: downward faces shaded grey). Turn arrows were left out: only 8
+  Bend ways carry `turn:lanes`. Signal poles are solid (`hit` events name them).
+  The headset once refused to launch the app after an install killed it mid-run
+  (system log: "Interstitial session (APP_RESUME) took more than 15 s", no process
+  started); force-stop before installing, and `am start` after, cleared it.
+- 2026-11-18, after Mark's test drive (bridge ramps threw the car in the air):
+  - Underpass dips are vertical curves: a 600 m radius at the bottom
+    (`underpass_bottom_radius_m`) and top edges rounded by a lower-only moving average
+    (`underpass_round_m`), never shallower than the plain dig. In a cutting the ground's
+    flat floor reaches 1.5 grid steps past the road edge (`cutting_depth_m`): with 5 m
+    between ground vertices the edges had been lifted onto the cut slope and the road
+    sat 0.75 m above its dug height, with the junction patch in a hole. Franklin Avenue
+    under the Parkway and the railway: 0.7 g worst at 45 mph, 1 g at 70 (it launched at
+    80). Junction patches are also capped at the roads they join. New
+    `tools/profile_probe.gd` (surface height every metre along a line) and `--near x,z`
+    for `ride_bench.gd`.
+  - No kerbs on motorways, trunks and their links (Bend Parkway).
+  - Braking in the report is measured over 0.5 s while braking with every wheel down;
+    the 535 g "stop" was a crash.
+  - Manhattan rebuilt on the new road rules (its side streets painted:
+    `markings.unmarked_classes: []`) and shipped in the headset build with Bend.
+  - Known: an 11 cm step where a cross-sloped road meets a junction patch (Franklin
+    Avenue at x 756); not fixed yet.
 - Still open for Phase 4: Mark's 15 minute drive, railway crossings (railways are not
   fetched yet; see the Cannonball notes), the hood and dash against his seat, and
   the main menu in the headset (the drive starts straight into the selected city, so the
