@@ -60,6 +60,7 @@ func _ready() -> void:
 	# The wheel keeps being read while the menu has the tree paused.
 	_car.input.process_mode = Node.PROCESS_MODE_ALWAYS
 	_pause.key_pressed.connect(_on_pause_key)
+	_pause.restart_held.connect(_restart_drive)
 	_pause.destination_typed.connect(func(text: String) -> void:
 		if text == "":
 			_nav.pick_destination()
@@ -141,10 +142,11 @@ func _ready() -> void:
 func _hold_for_ground() -> void:
 	_car.freeze = true
 	var waited := 0.0
-	while not _world.ground_ready(_car.global_position) and waited < ground_wait_s:
+	while is_inside_tree() and not _world.ground_ready(_car.global_position) and waited < ground_wait_s:
 		waited += get_process_delta_time()
 		await get_tree().process_frame
-	_car.freeze = false
+	if is_inside_tree():  # a restart can replace the scene while it waits
+		_car.freeze = false
 
 
 ## Run a LessonSpec resource; the car moves to its start and the route is set.
@@ -189,7 +191,7 @@ func _physics_process(_delta: float) -> void:
 			_chase.current = true
 	# In a headset the view button opens the menu too: there is no other view to switch
 	# to, and not every wheel profile has a menu button.
-	if _car.input.just_pressed("menu") or (_rig.active and _car.input.just_pressed("camera_toggle")):
+	if (_car.input.just_pressed("menu") or (_rig.active and _car.input.just_pressed("camera_toggle"))) and _pause.can_open():
 		_car.input.clear_edges()  # else this same press re-opens the menu on resume
 		_pause.show_menu(_session_summary())
 	_watch_stuck(_delta)
@@ -287,6 +289,7 @@ func _menu_entries() -> Array:
 		["Put me back on the road", func() -> void:
 			_car.reset_to(_world.nearest_road_transform(_car.global_position))
 			_pause.hide_menu()],
+		["Restart this drive  (or hold the menu button %d s)" % roundi(_pause.restart_hold_s), _restart_drive],
 		["Turn around  (face the other way)", func() -> void:
 			_car.reset_to(_world.turned_around_transform(_car.global_position))
 			_pause.hide_menu()],
@@ -347,6 +350,18 @@ func _menu_entries() -> Array:
 			get_tree().change_scene_to_file("res://scenes/menu.tscn")])
 	entries.append(["Quit", func() -> void: get_tree().quit()])
 	return entries
+
+
+## Load the drive again with the car in the nearest lane, same vehicle, city and lesson:
+## the way out of anything stuck, from a blank headset view to a wedged car. From the menu,
+## or the menu button held for `PauseMenu.restart_hold_s` when nothing can be seen.
+func _restart_drive() -> void:
+	Session.resume_transform = _world.nearest_road_transform(_car.global_position)
+	Session.has_resume = true
+	_rules.log.write({"type": "restart"})
+	print("drive: restarting")
+	_pause.hide_menu()
+	get_tree().reload_current_scene()
 
 
 ## Streets by first letter, then the street: `on_pick` gets the spawn entry.

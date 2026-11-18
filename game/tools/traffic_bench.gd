@@ -23,7 +23,7 @@ func _initialize() -> void:
 	traffic.config.think_hz = float(_arg("--think_hz", str(traffic.config.think_hz)))
 	print("think every %d ticks (%.0f Hz)" % [traffic.think_every(), traffic.config.think_hz])
 	var fails := 0
-	for density in [1, 2, 3]:
+	for density in range(1, traffic.config.density_presets.size()):
 		traffic.set_density(density)
 		for i in 90 * 3:
 			await physics_frame  # let the population fill

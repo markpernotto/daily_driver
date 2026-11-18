@@ -35,6 +35,11 @@ var _next_id := 1
 var _rng := RandomNumberGenerator.new()
 var _spawn_timer := 0.0
 var _target_cars := 0
+## Spawn ring and despawn distance for the current preset (a preset may pack its cars into
+## a smaller area than the config's defaults: city-centre density).
+var _spawn_r := 450.0
+var _despawn_r := 650.0
+var _min_spawn := 130.0
 var _erratic_share := 0.0
 var _tick := 0
 var _busy_usec := 0
@@ -82,6 +87,9 @@ func set_density(index: int) -> void:
 	var p: Dictionary = config.density_presets[config.density_index]
 	preset_name = str(p["name"])
 	_target_cars = int(p["cars"])
+	_spawn_r = float(p.get("spawn_radius_m", config.spawn_radius_m))
+	_despawn_r = _spawn_r + (config.despawn_radius_m - config.spawn_radius_m)
+	_min_spawn = minf(float(p.get("min_spawn_m", config.min_spawn_distance_m)), _spawn_r * 0.8)
 	thinned_to = -1
 	_low_fps_windows = 0
 	if _target_cars == 0:
@@ -180,7 +188,7 @@ func _maintain_population() -> void:
 		var c := cars[i]
 		var d := c.global_position.distance_to(p)
 		var stuck := c.stuck_s > config.stuck_despawn_s and not c.waiting_red and d > 40.0
-		if d > config.despawn_radius_m or d < config.player_clear_m or c.age > 600.0 or stuck:
+		if d > _despawn_r or d < config.player_clear_m or c.age > 600.0 or stuck:
 			_release_claim(c)
 			c.queue_free()
 			cars.remove_at(i)
@@ -204,7 +212,7 @@ func _maintain_population() -> void:
 func _edges_near(center: Vector3) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	var cell := TileWorld.GRID_CELL_M
-	var reach := ceili(config.spawn_radius_m / cell)
+	var reach := ceili(_spawn_r / cell)
 	var cx := floori(center.x / cell)
 	var cz := floori(center.z / cell)
 	var seen := {}
@@ -230,7 +238,7 @@ func _spawn_one(center: Vector3) -> TrafficCar:
 		var b := _pt(pts[i + 1])
 		var mid := a.lerp(b, _rng.randf())
 		var d := mid.distance_to(center)
-		if d > config.spawn_radius_m or d < config.min_spawn_distance_m:
+		if d > _spawn_r or d < _min_spawn:
 			continue
 		var oneway := int(e.get("oneway", 0))
 		var dir := 1
@@ -392,26 +400,71 @@ func _turn_forbidden(from_edge: int, via: int, to_edge: int) -> bool:
 	return false
 
 
-## Lane-offset points for every node of the path: right of travel by a quarter width on
-## two-way roads, the centerline on one-way roads.
+## Lane-offset points for every node of the path, in the middle of a lane between the
+## painted lines (`TileWorld.lane_offset`): the kerb lane, or the innermost lane going this
+## way when the edge ends in a turn toward the far side (a left turn in the US) of at least
+## `far_lane_turn_deg`. Each corner sits where the two lane lines cross. Points the car is
+## already driving toward stay put; only the path ahead is laid out again.
 func _rebuild_lane_points(car: TrafficCar) -> void:
 	var n := car.path.size()
+	var keep := clampi(mini(car.path_pts.size() - 1, car.seg + 2), 0, n)
 	car.path_pts.resize(n)
-	for i in n:
-		var a := i if i < n - 1 else i - 1
-		var b := a + 1
-		var pa: Vector3 = graph.nodes[car.path[a]]
-		var pb: Vector3 = graph.nodes[car.path[b]]
-		var dir := pb - pa
-		dir.y = 0.0
-		dir = dir.normalized() if dir.length_squared() > 0.0001 else Vector3.FORWARD
-		var ei := _edge_between(car.path[a], car.path[b])
-		var offset := 0.0
-		if ei >= 0 and int(_edges[ei].get("oneway", 0)) == 0:
-			offset = float(_edges[ei].get("width_m", 8.0)) * 0.25
-		var right := dir.cross(UP) * world.side_sign()  # the kerb side of travel
-		var np: Vector3 = graph.nodes[car.path[i]]
-		car.path_pts[i] = np + right * offset
+	if n < 2:
+		if n == 1:
+			car.path_pts[0] = graph.nodes[car.path[0]]
+		return
+	# Per segment: its edge and lane, walked back from the end so each edge knows its exit turn.
+	var lo := maxi(0, keep - 1)
+	var seg_edge := PackedInt32Array()
+	var seg_lane := PackedInt32Array()
+	seg_edge.resize(n - 1)
+	seg_lane.resize(n - 1)
+	var far_exit := false
+	for a in range(n - 2, lo - 1, -1):
+		var ei := _edge_between(car.path[a], car.path[a + 1])
+		seg_edge[a] = ei
+		if a == n - 2 or seg_edge[a + 1] != ei:
+			far_exit = a < n - 2 and _turns_far(car.path[a], car.path[a + 1], car.path[a + 2])
+		seg_lane[a] = 99 if far_exit else 0
+	for i in range(keep, n):
+		var a := mini(i, n - 2)
+		var d_out := _flat_dir(car.path[a], car.path[a + 1])
+		var o_out := _lane_off(seg_edge[a], seg_lane[a])
+		var node_pos: Vector3 = graph.nodes[car.path[i]]
+		var r_out := d_out.cross(UP) * world.side_sign()  # the kerb side of travel
+		if i == 0 or i == n - 1:
+			car.path_pts[i] = node_pos + r_out * o_out
+			continue
+		# Interior node: where the incoming lane line meets the outgoing one, so a bend or a
+		# turn keeps the lane right up to the corner (offsetting only along the outgoing
+		# road put the corner point on the incoming road's centreline).
+		var d_in := _flat_dir(car.path[i - 1], car.path[i])
+		var o_in := _lane_off(seg_edge[i - 1], seg_lane[i - 1])
+		var r_in := d_in.cross(UP) * world.side_sign()
+		var den := d_in.dot(r_out)
+		var limit := 1.5 * maxf(absf(o_in), absf(o_out))
+		if absf(den) < 0.17:  # within about 10 degrees of straight (or a U-turn): blend
+			car.path_pts[i] = node_pos + (r_in * o_in + r_out * o_out) * 0.5
+			continue
+		var t := clampf((o_out - o_in * r_in.dot(r_out)) / den, -limit, limit)
+		car.path_pts[i] = node_pos + r_in * o_in + d_in * t
+
+
+func _lane_off(ei: int, lane: int) -> float:
+	return world.lane_offset(_edges[ei], lane) if ei >= 0 else 0.0
+
+
+func _flat_dir(from_node: int, to_node: int) -> Vector3:
+	var d: Vector3 = (graph.nodes[to_node] as Vector3) - (graph.nodes[from_node] as Vector3)
+	d.y = 0.0
+	return d.normalized() if d.length_squared() > 0.0001 else Vector3.FORWARD
+
+
+## Whether the path turns toward the far side of the road (across oncoming traffic) at `via`.
+func _turns_far(from_node: int, via: int, to_node: int) -> bool:
+	var d_in := _flat_dir(from_node, via)
+	var far := -d_in.cross(UP) * world.side_sign()
+	return _flat_dir(via, to_node).dot(far) > sin(deg_to_rad(config.far_lane_turn_deg))
 
 
 ## Cumulative distances along an edge's own node list.
@@ -583,11 +636,19 @@ func _think(car: TrafficCar, delta: float) -> void:
 				v_target = _cap(car, v_target, _v_allowed(v_turn, dist, b), "turn")
 				if absf(ang) > 30.0 and dist < 45.0 and car.turn_dir == 0:
 					car.turn_dir = -1 if ang > 0.0 else 1
+		# Stop lines and junctions are measured to the node itself: a corner point sits
+		# where the lane lines cross, which can be metres past the node on a turn.
+		var into := car.path_pts[k] - car.path_pts[k - 1]
+		into.y = 0.0
+		var past := 0.0
+		if into.length_squared() > 0.0001:
+			past = (car.path_pts[k] - (graph.nodes[nid] as Vector3)).dot(into.normalized())
+		var dist_node := dist - past
 		# Traffic signal.
 		if signals != null and e_in >= 0:
 			var phase := signals.phase_for(nid, e_in, dir_in)
 			if phase >= 0:
-				var line := dist - config.stop_line_m
+				var line := dist_node - config.stop_line_m
 				# Past the line by more than 1 m the car is in the box and goes, unless it
 				# crept over slowly: then it holds until green.
 				if line > -1.0 or (line > -config.stop_line_m and car.speed < 1.5):
@@ -605,7 +666,7 @@ func _think(car: TrafficCar, delta: float) -> void:
 		if _controls.has(nid) and not car.served.has(nid) and e_in >= 0:
 			var c: Dictionary = _controls[nid]
 			if _control_applies(c, nid, e_in, dir_in):
-				var line := dist - config.stop_line_m
+				var line := dist_node - config.stop_line_m
 				if str(c["type"]) == "stop":
 					v_target = _cap(car, v_target, _stop_speed(line), "stop sign")
 					if line < 1.5 and car.speed < (2.0 if car.rolling_stops else 0.3):
@@ -624,11 +685,11 @@ func _think(car: TrafficCar, delta: float) -> void:
 		var out_rb := e_out >= 0 and bool(_edges[e_out].get("roundabout", false))
 		if e_in >= 0 and e_out >= 0 and not in_rb and out_rb:
 			var entry_pos: Vector3 = graph.nodes[nid]
-			if dist > 1.0 and roundabout_cars_near(entry_pos, config.roundabout_gap_m) > 0:
-				v_target = _cap(car, v_target, _v_allowed(0.0, maxf(dist - 3.0, 0.0), b), "roundabout gap")
+			if dist_node > 1.0 and roundabout_cars_near(entry_pos, config.roundabout_gap_m) > 0:
+				v_target = _cap(car, v_target, _v_allowed(0.0, maxf(dist_node - 3.0, 0.0), b), "roundabout gap")
 		# Uncontrolled junction: one car at a time from different streets.
 		if e_in >= 0 and not in_rb and not out_rb and (_ways_at_node.get(nid, []) as Array).size() >= 3 and (signals == null or signals.phase_for(nid, e_in, dir_in) < 0):
-			if dist < config.junction_claim_m:
+			if dist_node < config.junction_claim_m:
 				var holder: int = _claims.get(nid, -1)
 				if holder >= 0 and holder != car.id and _claim_stale(nid, holder):
 					_claims.erase(nid)
@@ -639,7 +700,7 @@ func _think(car: TrafficCar, delta: float) -> void:
 					_claims[nid] = car.id
 					car.claimed_node = nid
 				elif _holder_elsewhere(holder, car):
-					v_target = _cap(car, v_target, _v_allowed(0.0, maxf(dist - 4.0, 0.0), b), "junction held")
+					v_target = _cap(car, v_target, _v_allowed(0.0, maxf(dist_node - 4.0, 0.0), b), "junction held")
 		if k + 1 < car.path.size():
 			dist += car.path_pts[k].distance_to(car.path_pts[k + 1])
 		k += 1

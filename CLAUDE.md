@@ -40,6 +40,15 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   each end (bare-earth DEMs blur abutments and fill the void under decks at ground level);
   approaches are pinned to them; roads crossing under a deck are dug to
   `underpass_clearance_m` at `underpass_grade`, propagated through shared nodes.
+  Junctions: every way meeting at a node takes one height there (mean of the smoothed
+  profiles; the lowest where a dig reaches it; the deck end at an abutment), eased in
+  over `roads.junction_blend_m` (`shift_to_pins`). Before that the dig pass notched each
+  mismatch at 7 %: a bump at every junction on a hill (Pilot Butte had 569 kinks).
+  The height smoother works by distance (`smooth_window` × `densify_m`): densified lines
+  keep their OSM nodes, and a window counted in samples stepped between close nodes.
+  Edges lifted over the ground beside a road are smoothed along it (`smooth_raise`).
+  Measure a road's ride headless: `Godot --headless --path game -s tools/ride_bench.gd
+  -- --city bend --street "Pilot Butte Road" --mph 25`.
   `uv run pipeline --city <id> clearance` lists headroom at every crossing. Graph edges
   get extra nodes (ids from 10^12 up) where the profile leaves the node line by more than
   `roads.graph_height_tol_m`; traffic and spawns ride on graph lines, not the mesh.
@@ -108,7 +117,8 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   (AnimatableBody3D, collision layer 2) kinematically along graph node paths with lane
   offsets; it reuses `TrafficSignals`, the stop/yield applicability rule from
   `RulesEngine._class_rank`, and `TileWorld._edge_cells` for spawning. Presets and all
-  driving numbers in `resources/traffic.tres`. Nothing here is a language model; the game
+  driving numbers in `resources/traffic.tres`; a density preset may set its own
+  `spawn_radius_m` (heavy and rush hour pack their cars close, city-centre density). Nothing here is a language model; the game
   stays offline. Positions along an edge come from the segment's two node ids
   (`_segment_on_edge`), never `Array.find` on one id: roundabouts are closed loops and
   472 Bend edges repeat a node, and the old lookup had cars queuing behind phantoms.
@@ -179,8 +189,12 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   KEYCODE_ESCAPE, DPAD_DOWN and ENTER, which is how the tile-loading bench teleports the
   car around the city.
 - Placing the car on a road always goes through `TileWorld.lane_transform(hit, facing)`:
-  driving-side lane (quarter width toward the kerb, `side_sign`), one-way roads force
-  their way. Never `Transform3D` on `hit["point"]` directly: that is the centreline, and
+  the kerb lane's centre (`TileWorld.lane_offset`: lane count from `lanes`, else width
+  over tiles.json `lane_width_m`, the same rule the pipeline paints lines with; a quarter
+  of the width is the dashed line on a four-lane road), `side_sign`; one-way roads force
+  their way. Traffic uses the same lane rule, takes the inner lane before a turn across
+  traffic (`far_lane_turn_deg`), puts each corner where the two lane lines cross, and
+  measures stop lines to the node, not the corner point. Never `Transform3D` on `hit["point"]` directly: that is the centreline, and
   Mark was dropped facing oncoming traffic. `nearest_road_transform` keeps the car's
   facing, `turned_around_transform` flips it (pause menu "Turn around").
 - Rules praise: `RulesEngine._praise` mirrors `_emit` for things done right (full stop,
@@ -192,6 +206,15 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   buttons drive it while paused (indicators move, horn chooses, menu or view button
   closes; the car's DriverInput runs with PROCESS_MODE_ALWAYS). Keyboard keeps arrows,
   Enter and the letter shortcuts. `tests/menu_test.gd -- --city bend` checks it.
+  Holding the menu or view button `restart_hold_s` (3) restarts the drive in the nearest
+  lane, seen or not (the way out of a blank headset view); "Restart this drive" does the
+  same from the list. In the headset the dash swaps to a no-depth material while paused
+  so the menu shows through whatever covers the eye. The press that closes the menu is
+  blocked from reopening it until released (`can_open`; `tests/pause_test.gd`).
+- Vehicle resistance: `CarController` sets linear damping to 0 and applies air drag
+  (`CarSpec.drag_area_m2`, `air_density_kgm3`) and rolling resistance itself. Godot's
+  default 0.1 damping capped every vehicle near 70 mph and stopped a coasting car from
+  60 in 10 s. Now: sedan about 150 mph top, coasting from 60 is 39 mph after 10 s.
 - Suspension dampers are per kg like the stiffness; critical is sqrt(stiffness). Keep
   compression near 0.3 of that and rebound near 0.5 or the body bounces on every ridge
   (the old 0.9 / 1.6 on a 45 spring was 0.13 / 0.24).

@@ -25,6 +25,8 @@ var origin: XROrigin3D
 var camera: XRCamera3D
 var dash_viewport: SubViewport
 var dash: MeshInstance3D
+var _dash_mat: StandardMaterial3D
+var _dash_mat_top: StandardMaterial3D
 var _car: CarController
 var _eye: Node3D
 var _xr: OpenXRInterface
@@ -118,6 +120,12 @@ func _build_dash(hud_layers: Array) -> void:
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	mat.albedo_texture = dash_viewport.get_texture()
+	# While paused the dash draws over everything: a car or a wall inside the driver's
+	# view hides the world, and the menu must still show so the drive can be restarted.
+	_dash_mat = mat
+	_dash_mat_top = mat.duplicate() as StandardMaterial3D
+	_dash_mat_top.no_depth_test = true
+	_dash_mat_top.render_priority = 100
 	dash = MeshInstance3D.new()
 	dash.name = "Dash"
 	dash.mesh = quad
@@ -175,6 +183,10 @@ func _physics_process(_delta: float) -> void:
 func _process(delta: float) -> void:
 	if not active:
 		return
+	if dash != null and _dash_mat_top != null:
+		var want := _dash_mat_top if get_tree().paused else _dash_mat
+		if dash.material_override != want:
+			dash.material_override = want
 	if _recenter_timer > 0.0:
 		_recenter_timer -= delta
 		if _recenter_timer <= 0.0:

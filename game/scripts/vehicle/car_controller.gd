@@ -29,6 +29,10 @@ func _ready() -> void:
 	drivetrain = Drivetrain.new(spec)
 	drivetrain.mode = transmission_mode
 	mass = spec.mass_kg
+	# Resistance comes from `_apply_resistance` (spec drag and rolling numbers). The default
+	# linear damping (0.1 a second) acted like a wall of air at 70 mph on every vehicle.
+	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	linear_damp = 0.0
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = spec.center_of_mass
 	var corner_load := spec.mass_kg * 9.81 / 4.0
@@ -210,6 +214,7 @@ func _build_cockpit() -> void:
 
 func _physics_process(delta: float) -> void:
 	speed_mps = linear_velocity.dot(-global_transform.basis.z)
+	_apply_resistance()
 	var dead := not input.wheel_connected and not input.using_keyboard
 	# Steering: physical wheel angle through the steering ratio, clamped to max lock.
 	wheel_angle_deg = input.steering * input.profile.steering_range_deg * 0.5
@@ -237,6 +242,24 @@ func _physics_process(delta: float) -> void:
 		reset_requested.emit()
 		if get_signal_connection_list("reset_requested").is_empty():
 			reset_to(_spawn)
+
+
+## Air drag on the whole velocity, rolling resistance along the body while a wheel touches
+## the ground (faded in over the first 0.5 m/s so a parked car does not jitter).
+func _apply_resistance() -> void:
+	var v := linear_velocity
+	var spd := v.length()
+	if spd > 0.05:
+		apply_central_force(-v * (0.5 * spec.air_density_kgm3 * spec.drag_area_m2 * spd))
+	var grounded := false
+	for w in _wheels:
+		if w.is_in_contact():
+			grounded = true
+			break
+	if grounded and absf(speed_mps) > 0.01:
+		var g := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+		var roll := spec.rolling_resistance * spec.mass_kg * g * minf(absf(speed_mps) / 0.5, 1.0)
+		apply_central_force(global_transform.basis.z * signf(speed_mps) * roll)
 
 
 func reset_to(t: Transform3D) -> void:

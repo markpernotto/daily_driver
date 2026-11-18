@@ -4,12 +4,16 @@ extends Resource
 ## from sparse and law-abiding to dense with a share of erratic drivers.
 
 @export var enabled: bool = true
-## How many cars near the player (T cycles): name and target count.
+## How many cars near the player (T cycles): name, target count, and optionally the
+## `spawn_radius_m` and `min_spawn_m` they fill (default `spawn_radius_m` and
+## `min_spawn_distance_m`). Density is cars per area: 45 cars over a 450 m radius is one
+## every few blocks; the same cars within 250 m fill the streets around you.
 @export var density_presets: Array[Dictionary] = [
 	{"name": "off", "cars": 0},
 	{"name": "light", "cars": 10},
 	{"name": "normal", "cars": 24},
-	{"name": "heavy", "cars": 45},
+	{"name": "heavy", "cars": 45, "spawn_radius_m": 260.0, "min_spawn_m": 110.0},
+	{"name": "rush hour", "cars": 70, "spawn_radius_m": 220.0, "min_spawn_m": 100.0},
 ]
 @export var density_index: int = 2
 ## How they drive (Y cycles): name and share of erratic drivers.
@@ -77,6 +81,9 @@ extends Resource
 @export var max_speed_mps: float = 24.0
 @export var car_length_m: float = 4.5
 @export var car_width_m: float = 1.85
+## On a road with more than one lane each way, a car moves to the inner lane for a turn
+## across oncoming traffic sharper than this (degrees); otherwise it keeps to the kerb lane.
+@export var far_lane_turn_deg: float = 30.0
 
 @export_group("Personalities")
 ## Careful drivers: speed factor range and headway.

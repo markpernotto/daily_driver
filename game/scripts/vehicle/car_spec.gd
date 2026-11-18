@@ -107,6 +107,17 @@ func sill_height() -> float:
 ## gears, which exist for the manual modes).
 @export var auto_start_gear: int = 1
 
+@export_group("Resistance")
+## Drag coefficient times frontal area (m²): air drag is 0.5 · air density · this · speed².
+## Sedan about 0.3 × 2.2 m², a bobtail tractor about 0.7 × 8 m². This and the engine set
+## the top speed (the physics engine's own linear damping is off; it capped every vehicle
+## near 70 mph whatever its engine).
+@export var drag_area_m2: float = 0.65
+## Rolling resistance coefficient: tyres on asphalt about 0.012 for a car, 0.007 for a truck.
+@export var rolling_resistance: float = 0.012
+## Air density (kg/m³) for the drag: 1.1 is about 1,100 m up, like Bend; 1.225 at sea level.
+@export var air_density_kgm3: float = 1.1
+
 @export_group("Brakes")
 @export var brake_force: float = 60.0        # VehicleBody3D brake units at full pedal
 @export var brake_curve_power: float = 1.3   # >1 softens the first part of the travel

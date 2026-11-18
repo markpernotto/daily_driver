@@ -31,10 +31,16 @@ terrain:
 
 roads:
   densify_m: 5.0         # centerline sample spacing
-  smooth_window: 7       # odd number of samples for the moving-average height smoother
+  smooth_window: 7       # height smoother window: this many densify_m spacings (35 m), by distance
   # Extra graph nodes are inserted where the road profile leaves the straight line between
   # OSM nodes by more than this; traffic and spawns ride on graph lines, not the mesh.
   graph_height_tol_m: 0.3
+  # Ways meeting at a junction are shifted to one shared height there, eased in over this
+  # many metres along each way (no notch where two separately smoothed profiles disagree).
+  junction_blend_m: 25.0
+  # A road edge lifted to clear the ground beside it (cross-slope) is smoothed over this
+  # many densify_m samples each way, so it does not ripple with the terrain grid.
+  edge_lift_smooth_samples: 2
   lift_m: 0.15           # ribbon height above terrain
   lane_width_m: 3.6
   shoulder_m: 1.0        # paved shoulder / gutter each side, added to lanes-based widths
@@ -171,7 +177,9 @@ trees:
 
 curbs:
   enabled: true
-  skip_classes: [service]
+  # No kerbs on service roads or unclassified ones (in the US, minor rural roads with
+  # gravel shoulders: the Pilot Butte summit road had kerbs and they threw the car).
+  skip_classes: [service, unclassified]
   width_m: 0.3
   height_m: 0.15
   bridge_rail_m: 1.1     # railing height along bridge edges instead of a curb

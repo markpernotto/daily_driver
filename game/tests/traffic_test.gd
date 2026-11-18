@@ -69,8 +69,16 @@ func _initialize() -> void:
 			if c.edge_index < 0:
 				continue
 			var hit := tw.nearest_edge(c.global_position)
-			if not hit.is_empty() and float(hit["distance"]) > float(hit["edge"]["width_m"]) * 0.5 + 1.0:
+			# Off road: outside the nearest road and outside the car's own road (a car in the
+			# kerb lane of a wide road can be nearer a driveway's centreline than its own).
+			var own_hit := tw._nearest_on_edge(traffic._edges[c.edge_index], c.global_position)
+			var on_own := float(own_hit.get("distance", INF)) <= float(traffic._edges[c.edge_index]["width_m"]) * 0.5 + 1.0
+			if not hit.is_empty() and not on_own and float(hit["distance"]) > float(hit["edge"]["width_m"]) * 0.5 + 1.0:
 				off_road += 1
+				var mine: Dictionary = traffic._edges[c.edge_index]
+				print("  off road: car %d %.1f m from %s %s (%.1f m wide), on its path %s %s (%.1f m wide, %s lanes, oneway %s) at %s" % [
+					c.id, float(hit["distance"]), hit["edge"].get("highway", ""), hit["edge"].get("name", ""), float(hit["edge"]["width_m"]),
+					mine.get("highway", ""), mine.get("name", ""), float(mine.get("width_m", 0)), str(mine.get("lanes")), str(mine.get("oneway")), str(c.global_position.round())])
 			# On a two-way road the car must be on the city's side of the centre line.
 			# Only judged against the car's own edge, well aligned with it, so a nearby
 			# cross street at a junction cannot be mistaken for the car's centre line.
@@ -80,8 +88,11 @@ func _initialize() -> void:
 				if (hit["dir"] as Vector3).dot(c.heading) < 0.0:
 					kerb = -kerb
 				kerb *= tw.side_sign()
-				if (c.global_position - (hit["point"] as Vector3)).dot(kerb) < -0.3:
+				var side_m := (c.global_position - (hit["point"] as Vector3)).dot(kerb)
+				if side_m < -0.3:
 					wrong_side += 1
+					print("  wrong side: car %d %.1f m past the centre of %s (%s lanes, %.1f m wide), segment %d of %d" % [
+						c.id, -side_m, hit["edge"].get("name", ""), str(hit["edge"].get("lanes")), float(hit["edge"]["width_m"]), c.seg, c.path.size()])
 			var limit := float(tw.meta["graph"]["edges"][c.edge_index].get("maxspeed_mps", 11.0))
 			max_over = maxf(max_over, c.speed - limit * c.speed_factor)
 			for o in traffic.cars:

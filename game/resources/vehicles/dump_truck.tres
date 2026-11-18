@@ -57,3 +57,5 @@ suspension_rest_length = 0.25
 damping_compression = 2.3
 damping_relaxation = 3.9
 roll_influence = 0.5
+drag_area_m2 = 6.0
+rolling_resistance = 0.008

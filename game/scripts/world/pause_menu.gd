@@ -10,6 +10,9 @@ signal destination_typed(text: String)
 signal start_typed(text: String)
 ## A key pressed while the menu is up and no text field has focus.
 signal key_pressed(keycode: int)
+## The menu (or view) button has been held for `restart_hold_s`: restart the drive. Works
+## whether or not anything can be seen (a blank headset view).
+signal restart_held
 
 ## Returns the main list: Array of [label: String, action: Callable]. Set by the drive scene.
 var menu_builder: Callable
@@ -22,6 +25,8 @@ var show_keys: bool = true
 ## Holding a wheel button: seconds before it repeats, then seconds between repeats.
 @export var repeat_after_s: float = 0.45
 @export var repeat_every_s: float = 0.09
+## Seconds the menu or view button is held, menu open or not, before `restart_held`.
+@export var restart_hold_s: float = 3.0
 
 var _panel: PanelContainer
 var _text: Label
@@ -39,6 +44,11 @@ var _entries: Array = []
 var _cursor := 0
 var _footer := ""
 var _hold_s := 0.0
+var _restart_hold := 0.0
+## Set when the menu closes; cleared once the menu and view buttons are up again. The key
+## event that closes the menu arrives before the input poll, which would see the same
+## press as new and open the menu again at once.
+var _reopen_blocked := false
 var _tts_paused := false
 var traffic_name: String = ""
 
@@ -145,6 +155,7 @@ func _input(event: InputEvent) -> void:
 ## Wheel buttons while paused: indicators move the cursor (and repeat when held), the horn
 ## chooses, the menu or view button closes.
 func _physics_process(delta: float) -> void:
+	_watch_restart_hold(delta)
 	if not visible or _asking or _picker_open or _entries.is_empty():
 		_hold_s = 0.0
 		return
@@ -179,6 +190,25 @@ func _physics_process(delta: float) -> void:
 		list_select()
 	elif input.just_pressed("menu") or input.just_pressed("camera_toggle"):
 		key_pressed.emit(KEY_ESCAPE)
+
+
+## A long press of the menu or view button restarts the drive. Counted here because the
+## menu runs while the tree is paused (the first press opens the menu and pauses).
+## Whether a menu or view press may open the menu (not the press that just closed it).
+func can_open() -> bool:
+	return not _reopen_blocked
+
+
+func _watch_restart_hold(delta: float) -> void:
+	if _reopen_blocked and (input == null or not (input.pressed("menu") or input.pressed("camera_toggle"))):
+		_reopen_blocked = false
+	if input == null or not (input.pressed("menu") or input.pressed("camera_toggle")):
+		_restart_hold = 0.0
+		return
+	var before := _restart_hold
+	_restart_hold += delta
+	if before < restart_hold_s and _restart_hold >= restart_hold_s:
+		restart_held.emit()
 
 
 ## The main list: entries from `menu_builder`, the keyboard shortcuts and `summary` under
@@ -250,6 +280,9 @@ func hide_menu() -> void:
 	_picker_open = false
 	_entries = []
 	_title = ""
+	if input != null:
+		input.clear_edges()  # the press that closed the menu must not re-open it on resume
+	_reopen_blocked = true
 	get_tree().paused = false
 	if _tts_paused:
 		_tts_paused = false

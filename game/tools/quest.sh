@@ -111,9 +111,13 @@ mirror() {
   if ! command -v scrcpy >/dev/null; then
     echo "scrcpy is not installed. Once: brew install scrcpy   (then run this again)"; exit 1
   fi
-  echo "mirroring the headset (close the window or Ctrl-C to stop)..."
-  ADB="$ADB" scrcpy --crop 1832:1920:0:0 --max-size 1200 --window-title "Quest (left eye)" --no-audio 2>/dev/null \
-    || ADB="$ADB" scrcpy --max-size 1600 --window-title "Quest" --no-audio
+  if ! $ADB shell dumpsys power | grep -q 'mWakefulness=Awake'; then
+    echo "The headset is asleep: the window opens once it shows a picture. Put it on (or run: quest.sh awake)."
+  fi
+  echo "Mirroring the headset's left eye. The window opens on top when the first picture arrives"
+  echo "and stays on top of other windows. Close it or press Ctrl-C here to stop."
+  ADB="$ADB" scrcpy --crop=1832:1920:0:0 --max-size 1200 --window-title "Quest (left eye)" \
+    --always-on-top --no-audio --no-control
 }
 
 shot() {

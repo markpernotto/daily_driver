@@ -89,11 +89,17 @@ dash: the indicator buttons move the cursor, the horn chooses. From there you ca
 somewhere else, set a destination, change vehicle or city, and change the traffic.
 `game/tools/quest.sh mirror` opens a window on the Mac with the headset's view (one eye,
 a second or so behind; install scrcpy once with `brew install scrcpy`, the script hands it
-the SDK's adb). `quest.sh shot` saves one frame of both eyes. No shifter plugged in: the
+the SDK's adb). The window only appears once the headset shows a picture, so wear the
+headset (or run `quest.sh awake`) and keep the USB cable in; it stays on top of other
+windows. `quest.sh shot` saves one frame of both eyes. No shifter plugged in: the
 menu's "Gear" entry switches between drive and reverse. The dash lists the streets coming
 up on your road with their side, so you know what you are about to pass.
 
 When something looks wrong in the headset:
+- Blank or stuck view: hold the wheel's menu (or view) button for 3 seconds. The drive
+  restarts in the nearest lane, whether or not you can see anything. If the game itself
+  has frozen, press the Meta button on the right controller (or look at your palm and
+  pinch) and close the app, or run `game/tools/quest.sh run` on the Mac.
 - `game/tools/quest.sh log` and read the `xr:` lines: every 10 s one says where the car
   is, whether it is upright, how far the head sits from the driver eye (should be near
   zero after a recenter), and what input the car is getting (`wheel`, `keyboard`, or

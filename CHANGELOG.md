@@ -559,6 +559,43 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   prints the minute table, traffic changes, bumpiest roads and infractions by road.
 - Bench lesson: a headset woken on the desk loses tracking and shows "Finding position
   in room", which swallows adb key events until someone wears it.
+- Mark's drive of 2026-11-17 afternoon: 70 to 72 fps for 15 minutes with normal traffic
+  (24 cars, 1.5 ms of traffic a frame), no thinning needed. Follow-ups from it:
+  - Top speed was about 74 mph whatever the car: Godot's default linear damping (0.1 a
+    second) acted as a wall of air. Damping is off; `CarSpec` has `drag_area_m2`,
+    `rolling_resistance` and `air_density_kgm3` per vehicle. Sedan now tops out near
+    150 mph, a bobtail tractor near 84, the loaded dump truck near 70; lifting off at
+    60 mph leaves 39 mph after 10 s (it was 8: the old damping braked like a pedal).
+  - Traffic straddled the dashed line on multi-lane roads: cars sat a quarter of the
+    width from the centre, which is the line between the two lanes on a four-lane road
+    (and the centreline on a two-lane one-way). Lanes now match the painted lines
+    (`TileWorld.lane_offset`, tiles.json `lane_width_m`); traffic takes the inner lane
+    before a turn across traffic; corners sit where the lane lines cross (the old corner
+    point lay on the incoming road's centreline, so cars drifted across it before every
+    turn, and the traffic test had been failing on that now and then); stop lines are
+    measured to the node. The player's placement uses the same rule.
+  - Blank view escape: hold the menu (or view) button 3 s to restart the drive in the
+    nearest lane; "Restart this drive" in the menu; in the headset the menu draws over
+    anything covering the eye. Fixed on the way: the press that closed the menu re-opened
+    it (`tests/pause_test.gd` had been failing), and a restart during the ground wait
+    errored.
+  - Pilot Butte Road was the bumpiest road by far (50 jolts, up to 20 g). Causes, worst
+    first: the height smoother averaged 7 samples, not 35 m, and densified lines keep
+    their OSM nodes, so two nodes a metre apart got a step (25 cm in 1 m at the foot of
+    the butte); a road edge lifted over the ground beside it followed every lump of the
+    terrain grid; notches at junctions, where separately smoothed profiles disagreed and
+    the underpass dig pass lowered the higher one at 7 %; kerbs on a rural road.
+    Smoothing is now by distance, edge lifts are smoothed along the road
+    (`edge_lift_smooth_samples`), junctions share one height eased in over
+    `junction_blend_m`, and unclassified roads get no kerbs. New `tools/ride_bench.gd`
+    drives a street at a set speed and counts jolts: Pilot Butte Road at 25 mph went from
+    stuck after 223 m with 29 jolt ticks (rms 3.3 m/s^2) to the whole 1.9 km with 6
+    (rms 0.7). Surface kinks over 15 cm a metre on that road: 35 to 5.
+  - The mirror window only opens once the headset shows a picture and hid its errors;
+    `quest.sh mirror` now says so, shows errors and stays on top.
+  - Traffic presets can pack their cars into a smaller area: heavy is 45 cars within
+    260 m, and a new rush hour preset is 70 within 220 m (the frame rate guard still
+    thins it on the headset).
 - Still open for Phase 4: Mark's 15 minute drive, railway crossings (railways are not
   fetched yet; see the Cannonball notes), the hood and dash against his seat, and
   the main menu in the headset (the drive starts straight into the selected city, so the

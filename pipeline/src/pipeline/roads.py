@@ -149,16 +149,55 @@ def densify_indexed(points: np.ndarray, spacing: float) -> tuple[np.ndarray, np.
     return np.array(out), np.array(index)
 
 
-def smooth_heights(heights: np.ndarray, window: int) -> np.ndarray:
-    """Centered moving average with edge padding. Window is forced odd and ≥ 1."""
+def smooth_heights(
+    heights: np.ndarray, window: int, s: np.ndarray | None = None, spacing_m: float = 1.0
+) -> np.ndarray:
+    """Centered moving average with edge padding. Window is forced odd and ≥ 1.
+
+    With `s` (distance along the line per sample) the window is a distance,
+    `window × spacing_m`, averaged on a 1 m resampling of the profile. Densified lines keep
+    their OSM nodes, so samples are uneven; a window of N samples jumps by a whole
+    sample spacing between two nodes a metre apart, which on a hill put a 25 cm step in
+    the road (Pilot Butte Road)."""
     h = np.asarray(heights, dtype=np.float64)
     window = max(1, int(window) | 1)
     if window == 1 or len(h) < 3:
         return h.copy()
+    if s is not None:
+        s = np.asarray(s, dtype=np.float64)
+        length = float(s[-1] - s[0])
+        if length <= 0.0:
+            return h.copy()
+        grid = np.linspace(s[0], s[-1], max(2, int(np.ceil(length)) + 1))
+        step = float(grid[1] - grid[0])
+        hg = np.interp(grid, s, h)
+        half_n = max(1, int(round(window * float(spacing_m) / 2.0 / step)))
+        padded = np.pad(hg, half_n, mode="edge")
+        csum = np.concatenate([[0.0], np.cumsum(padded)])
+        box = (csum[2 * half_n + 1 :] - csum[: -(2 * half_n + 1)]) / (2 * half_n + 1)
+        return np.interp(s, grid, box)
     half = window // 2
     padded = np.pad(h, half, mode="edge")
     kernel = np.ones(window) / window
     return np.convolve(padded, kernel, mode="valid")
+
+
+def smooth_raise(base: np.ndarray, need: np.ndarray, k: int) -> np.ndarray:
+    """Heights at least `need` everywhere, lifted from `base` smoothly along the line: the
+    lift `need - base` (clipped at 0) goes through a running max over ±k samples, then a
+    moving average over the same window. Every value averaged at a sample is at least
+    that sample's lift, so the result never drops below `need`, and the lift has no
+    sample-to-sample ripple from the ground it clears."""
+    b = np.asarray(base, dtype=np.float64)
+    lift = np.maximum(np.asarray(need, dtype=np.float64) - b, 0.0)
+    if k <= 0 or len(lift) < 2:
+        return b + lift
+    pad = np.pad(lift, k, mode="edge")
+    win = np.lib.stride_tricks.sliding_window_view(pad, 2 * k + 1)
+    peak = win.max(axis=1)
+    pad2 = np.pad(peak, k, mode="edge")
+    avg = np.lib.stride_tricks.sliding_window_view(pad2, 2 * k + 1).mean(axis=1)
+    return b + np.maximum(avg, lift)
 
 
 def bridge_heights(heights: np.ndarray) -> np.ndarray:
@@ -369,6 +408,25 @@ def pin_heights(h: np.ndarray, s: np.ndarray, pins: dict[int, float], blend_m: f
             out[zone] = target + (side - target) * (d[zone] / blend_m)
         out[i] = target
     return out
+
+
+def shift_to_pins(
+    h: np.ndarray, s: np.ndarray, pins: dict[int, float], blend_m: float
+) -> np.ndarray:
+    """Move sample `i` of a profile to `pins[i]` without a notch: the shifts are interpolated
+    linearly between pinned samples and fade to zero over `blend_m` past the first and
+    last, so the profile keeps its shape. Used to make every way meeting at a junction
+    agree on its height (each way is smoothed on its own and they drift apart on slopes)."""
+    out = np.asarray(h, dtype=np.float64).copy()
+    if not pins:
+        return out
+    idx = np.array(sorted(pins))
+    at = s[idx]
+    shift = np.array([pins[int(i)] - out[int(i)] for i in idx])
+    blend = max(float(blend_m), 1e-3)
+    xs = np.concatenate([[at[0] - blend], at, [at[-1] + blend]])
+    ys = np.concatenate([[0.0], shift, [0.0]])
+    return out + np.interp(s, xs, ys)
 
 
 def underpass_heights(

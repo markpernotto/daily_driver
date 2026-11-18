@@ -232,3 +232,49 @@ def test_arm_edge_height_walks_both_ways():
     assert arm_edge_height(xyz, 5, 6.0) == pytest.approx(10.0 - 0.05 * 31.0)
     assert arm_edge_height(xyz, 0, 6.0) == pytest.approx(10.0 - 0.05 * 6.0)
     assert arm_edge_height(xyz, 10, 100.0) == pytest.approx(10.0 - 0.05 * 50.0)
+
+
+def test_shift_to_pins_moves_junctions_without_a_notch():
+    import numpy as np
+
+    from pipeline.roads import shift_to_pins
+
+    s = np.arange(0.0, 101.0, 5.0)
+    h = 100.0 + 0.08 * s  # an 8 % climb
+    out = shift_to_pins(h, s, {0: 99.7, 20: 108.4}, 25.0)
+    assert abs(out[0] - 99.7) < 1e-9 and abs(out[20] - 108.4) < 1e-9
+    # Grade changes stay gentle: no sample-to-sample kink bigger than the shifts spread out.
+    grade = np.diff(out) / np.diff(s)
+    assert np.max(np.abs(np.diff(grade))) < 0.01
+    # Beyond the blend past the last pin the profile is untouched.
+    out2 = shift_to_pins(h, s, {0: 99.0}, 25.0)
+    assert np.allclose(out2[6:], h[6:])
+
+
+def test_smooth_heights_by_distance_has_no_step_at_close_nodes():
+    import numpy as np
+
+    from pipeline.roads import smooth_heights
+
+    # A 7 % climb sampled every 5 m with two OSM nodes a metre apart in the middle.
+    s = np.concatenate([np.arange(0.0, 50.0, 5.0), [50.0, 51.0], np.arange(55.0, 105.0, 5.0)])
+    h = 100.0 + 0.07 * s
+    out = smooth_heights(h, 7, s, 5.0)
+    grade = np.diff(out) / np.diff(s)
+    mid = (s[:-1] > 20.0) & (s[1:] < 80.0)
+    assert np.allclose(grade[mid], 0.07, atol=0.005)
+    # The old index window put a step between the close nodes.
+    old = np.diff(smooth_heights(h, 7)) / np.diff(s)
+    assert np.max(np.abs(old[mid] - 0.07)) > 0.1
+
+
+def test_smooth_raise_clears_the_ground_without_ripples():
+    import numpy as np
+
+    from pipeline.roads import smooth_raise
+
+    base = np.zeros(40)
+    need = np.where(np.arange(40) % 3 == 0, 0.3, -1.0)  # lumpy ground beside the road
+    out = smooth_raise(base, need, 2)
+    assert np.all(out >= need - 1e-12) and np.all(out >= base)
+    assert np.max(np.abs(np.diff(out[5:-5]))) < 0.05

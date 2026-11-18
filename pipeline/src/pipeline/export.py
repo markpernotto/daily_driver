@@ -32,7 +32,9 @@ from pipeline.roads import (
     road_maxspeed_mps,
     road_width_m,
     runs,
+    shift_to_pins,
     smooth_heights,
+    smooth_raise,
     underpass_crossings,
     underpass_heights,
 )
@@ -133,6 +135,7 @@ def build_roads(
     grade = float(tc.get("underpass_grade", 0.07))
     u_margin = float(tc.get("underpass_margin_m", 4.0))
     profiles: list[np.ndarray] = []
+    dug: set[int] = set()  # junction nodes lowered for an underpass: they keep the dig
     for w, dense, orig_idx, nids in geom:
         if hf is not None and w.is_bridge:
             h = np.linspace(abut[nids[0]], abut[nids[-1]], len(dense))
@@ -145,14 +148,45 @@ def build_roads(
             # cannot leak into their neighbours; the pins and the clearance envelope are
             # applied again after it so the smoother cannot undo them.
             h = pin_heights(h, s, pins, margin)
+            sm_args = (int(rc["smooth_window"]), s, float(rc["densify_m"]))
+            undug = pin_heights(smooth_heights(h, *sm_args), s, pins, margin)
             h = underpass_heights(h, s, crossings, grade)
-            h = smooth_heights(h, int(rc["smooth_window"]))
+            h = smooth_heights(h, *sm_args)
             h = pin_heights(h, s, pins, margin)
             h = underpass_heights(h, s, [(sc, mh, 0.0) for sc, mh, _ in crossings], grade)
+            if crossings:
+                for k, n in enumerate(nids):
+                    if undug[orig_idx[k]] - h[orig_idx[k]] > 0.05:
+                        dug.add(n)
         else:
             h = np.full(len(dense), frame.base_elevation)
         profiles.append(h)
     if hf is not None:
+        # Every way meeting at a junction takes the same height there: the mean of their
+        # smoothed profiles (the lowest where an underpass dig reaches the node, the deck end
+        # at an abutment), eased in along each way over `junction_blend_m`. Without this the
+        # dig below met each mismatch with a 7 % notch: a bump at every junction on a hill.
+        at_node: dict[int, list[float]] = defaultdict(list)
+        for (w, _, orig_idx, nids), h in zip(geom, profiles, strict=True):
+            if w.is_bridge:
+                continue
+            for k, n in enumerate(nids):
+                if node_degree[n] >= 2:
+                    at_node[n].append(float(h[orig_idx[k]]))
+        target: dict[int, float] = {}
+        for n, hs in at_node.items():
+            if n in abut:
+                target[n] = abut[n]
+            elif n in dug:
+                target[n] = min(hs)
+            else:
+                target[n] = float(np.mean(hs))
+        blend_j = float(rc.get("junction_blend_m", 25.0))
+        for i, (w, dense, orig_idx, nids) in enumerate(geom):
+            if w.is_bridge:
+                continue
+            pins = {int(orig_idx[k]): target[n] for k, n in enumerate(nids) if n in target}
+            profiles[i] = shift_to_pins(profiles[i], polyline_s(dense), pins, blend_j)
         # A dig must carry across way boundaries: a ramp that leaves the main road right
         # at an underpass is lowered through the shared node at the same grade.
         for _ in range(8):
@@ -250,8 +284,11 @@ def build_roads(
             rxz = offset_polyline(xyz, -half)
             tl = hf.height_at(lxz[:, 0], lxz[:, 2]) - frame.base_elevation + lift
             tr = hf.height_at(rxz[:, 0], rxz[:, 2]) - frame.base_elevation + lift
-            left_y = np.maximum(xyz[:, 1], tl)
-            right_y = np.maximum(xyz[:, 1], tr)
+            # Smoothed along the road: following the ground sample by sample put ripples
+            # in the uphill edge on a cross-slope (Pilot Butte).
+            k = int(rc.get("edge_lift_smooth_samples", 2))
+            left_y = smooth_raise(xyz[:, 1], tl, k)
+            right_y = smooth_raise(xyz[:, 1], tr, k)
         road_meshes.append(ribbon_mesh(xyz, width, left_y, right_y))
         if w.is_bridge and hf is not None:
             # Deck: an underside and two side faces so the span reads as a bridge.
@@ -462,6 +499,9 @@ def write_tiles(
             "base_elevation_m": frame.base_elevation,
         },
         "tile_size_m": size,
+        # The lane width painted lines were spaced with (roads.marking_offsets); the game
+        # puts cars in lane centres with the same rule.
+        "lane_width_m": float(cfg.raw["roads"]["lane_width_m"]),
         "flat": hf is None,
         "tiles": tiles_meta,
         "spawns": spawns,

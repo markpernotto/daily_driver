@@ -54,8 +54,11 @@ func _drive_one(path: String) -> void:
 	# Slow to town speed, then a firm turn for 3 s: must not roll over.
 	car.input.throttle = 0.0
 	car.input.brake = 0.6
-	for i in 150:
+	for i in 540:
+		if car.speed_mph() < 20.0:
+			break
 		await physics_frame
+	print("%s: firm turn from %.0f mph" % [tag, car.speed_mph()])
 	car.input.brake = 0.0
 	car.input.throttle = 0.4
 	car.input.steering = -0.6

@@ -20,6 +20,8 @@ extends Node3D
 @export var max_places_per_frame: int = 1
 ## Log a placement or a shape that takes this long (the headset log shows where frames go).
 @export var slow_place_ms: int = 20
+## Lane width for older tiles.json files that do not carry the pipeline's `lane_width_m`.
+@export var lane_width_m: float = 3.6
 
 var meta: Dictionary = {}
 var tile_size: float = 500.0
@@ -453,8 +455,41 @@ func lane_transform(hit: Dictionary, facing: Vector3) -> Transform3D:
 		along.y = 0.0
 		dir = along.normalized()
 	var kerb_side := dir.cross(Vector3.UP) * side_sign()
-	var offset := float(e.get("width_m", 8.0)) * 0.25
+	var offset := lane_offset(e)
 	return Transform3D(Basis.looking_at(dir, Vector3.UP), (hit["point"] as Vector3) + kerb_side * offset + Vector3.UP * 0.6)
+
+
+## Lanes on an edge: the `lanes` tag, else the width over the lane width (the rule the
+## pipeline paints lane lines with, roads.marking_offsets).
+func lane_count(e: Dictionary) -> int:
+	var tagged: Variant = e.get("lanes")
+	if tagged != null and int(tagged) > 0:
+		return int(tagged)
+	var lw := float(meta.get("lane_width_m", lane_width_m))
+	return maxi(1, roundi(float(e.get("width_m", 8.0)) / lw))
+
+
+## Lanes going one way on an edge (all of them on a one-way road, half on a two-way road).
+func lanes_each_way(e: Dictionary) -> int:
+	var n := lane_count(e)
+	return n if int(e.get("oneway", 0)) != 0 else maxi(1, n / 2)
+
+
+## Distance from an edge's centreline to the middle of a lane, toward the kerb side of
+## travel (negative: past the centreline). `from_kerb` 0 is the kerb lane, 1 the next lane
+## in, clamped to the lanes going this way. Lane centres sit between the painted lines:
+## a four-lane road's kerb lane is not a quarter of the width out (that is the dashed line).
+func lane_offset(e: Dictionary, from_kerb: int = 0) -> float:
+	var width := float(e.get("width_m", 8.0))
+	var n := lane_count(e)
+	var spacing := width / float(n)
+	if int(e.get("oneway", 0)) != 0:
+		return width * 0.5 - spacing * (float(clampi(from_kerb, 0, n - 1)) + 0.5)
+	var m := maxi(1, n / 2)
+	var i := m - 1 - clampi(from_kerb, 0, m - 1)  # lane index counted out from the centre
+	if i == m - 1:  # the kerb lane runs to the edge (an odd middle lane is shared)
+		return (spacing * float(m - 1) + width * 0.5) * 0.5
+	return spacing * (float(i) + 0.5)
 
 
 ## Nearest road graph point to a world position, in the driving lane, facing along the

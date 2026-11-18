@@ -153,8 +153,10 @@ func _initialize() -> void:
 	car.reset_to(Transform3D(Basis.looking_at(dir, Vector3.UP), start))
 	for i in 60:
 		await physics_frame
-	car.input.throttle = 0.5
+	# A town approach: hold about 18 mph (the car no longer has the engine's default
+	# damping holding it back, so open throttle all the way would arrive too fast to stop).
 	while car.global_position.distance_to(stop["node"]) > 11.0:
+		car.input.throttle = 0.5 if car.speed_mph() < 18.0 else 0.0
 		await physics_frame
 	car.input.throttle = 0.0
 	car.input.brake = 1.0
