@@ -126,8 +126,9 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   Each `TrafficCar.why` names what last capped its speed. Cars think at `think_hz` (15,
   staggered) and move every tick; 90 Hz thinking for 45 cars cost 33 ms a frame on the
   Quest. A car within `player_clear_m` of the player is removed. `on_fps` thins traffic
-  on low frame rates. `tools/traffic_bench.gd` measures ms per tick.
-- Telemetry: `DriveTelemetry` writes `perf` and `jolt` events to the session log;
+  on low frame rates (`throttle_below_fps`, `throttle_below_fps_xr` in the headset). `tools/traffic_bench.gd` measures ms per tick.
+- Telemetry: `DriveTelemetry` writes `perf`, `jolt` and `hit` (what the car body touched)
+  events to the session log;
   `game/tools/drive_report.py <file|dir>` or `quest.sh report` reads them. Check the report
   and logcat `VrApi` lines (GPU vs CPU ms) before guessing at a headset slowdown.
 - Road signs: `scripts/world/speed_signs.gd` (`SpeedSigns`) plans one limit sign per
@@ -189,10 +190,10 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   KEYCODE_ESCAPE, DPAD_DOWN and ENTER, which is how the tile-loading bench teleports the
   car around the city.
 - Placing the car on a road always goes through `TileWorld.lane_transform(hit, facing)`:
-  the kerb lane's centre (`TileWorld.lane_offset`: lane count from `lanes`, else width
-  over tiles.json `lane_width_m`, the same rule the pipeline paints lines with; a quarter
-  of the width is the dashed line on a four-lane road), `side_sign`; one-way roads force
-  their way. Traffic uses the same lane rule, takes the inner lane before a turn across
+  the kerb lane's centre (`TileWorld.lane_offset`, from each edge's `lane_kerb` in
+  tiles.json: the pipeline's `roads.lane_layout`, the same layout it paints lines from;
+  bike lanes and parking are never driving lanes; untagged roads have one lane each way),
+  `side_sign`; one-way roads force their way. Traffic uses the same lane rule, takes the inner lane before a turn across
   traffic (`far_lane_turn_deg`), puts each corner where the two lane lines cross, and
   measures stop lines to the node, not the corner point. Never `Transform3D` on `hit["point"]` directly: that is the centreline, and
   Mark was dropped facing oncoming traffic. `nearest_road_transform` keeps the car's
@@ -226,6 +227,10 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   `CrossStreets.text` makes the HUD lines. `tests/cross_streets_test.gd -- --city bend`.
   HUD layout checks: `Godot --path game -s tools/dash_shot.gd -- --city bend --out <dir>`
   (needs a window) saves the dash panel as a PNG; look at it rather than guessing.
+  Road paint and roundabouts: `tools/road_shot.gd -- --city bend --street "<name>"` (or
+  `--at x,z --toward x,z`) saves a driver's-eye and a top-down PNG. Paint rules are in
+  `pipeline/config.yaml` `roads.markings` (unmarked and no-edge classes), islands under
+  `roundabouts:`. Traffic speed against limits: `tools/speed_probe.gd`.
 - Navigation: `RoadGraph` (A* over tiles.json nodes, oneway-directed) and `Navigator`
   (destination, route mesh on the minimap layer, instructions) live in `scripts/world/`.
   Lessons (Phase 6) should drive the Navigator rather than reimplement routing.

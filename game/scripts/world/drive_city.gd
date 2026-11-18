@@ -125,7 +125,9 @@ func _ready() -> void:
 	# events), flat or in the headset; the traffic thins itself when the frame rate drops.
 	add_child(_telemetry)
 	_telemetry.setup(load("res://resources/telemetry.tres"), _car, _world, _traffic, _rig, _rules.log)
-	_telemetry.sampled.connect(_traffic.on_fps)
+	_telemetry.sampled.connect(func(fps: float) -> void:
+		_traffic.in_headset = _rig != null and _rig.active
+		_traffic.on_fps(fps))
 	_traffic.thinned.connect(func(n: int) -> void:
 		_rules.log.write({"type": "traffic_thinned", "cars": n})
 		_hud.call("toast", "Traffic thinned to %d cars to keep the picture smooth" % n)

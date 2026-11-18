@@ -53,3 +53,13 @@ sources:
       title_contains: "Original Product Resolution"
     - name: "National Elevation Dataset (NED) 1/3 arc-second"
       title_contains: "1/3 Arc Second"
+
+# Local knowledge (Mark, 2026-11-18): downtown Wall Street and Bond Street are one-way
+# pairs with two lanes each; OSM leaves some of their sections without a lane count.
+overrides:
+  ways: {}
+  fills:
+    - match: {name: Northwest Wall Street, oneway: "yes"}
+      fill: {lanes: 2}
+    - match: {name: Northwest Bond Street, oneway: "yes"}
+      fill: {lanes: 2}

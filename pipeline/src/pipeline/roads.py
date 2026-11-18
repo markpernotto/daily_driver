@@ -85,20 +85,128 @@ def parse_maxspeed_mps(value: str | None) -> float | None:
     return None
 
 
+_BIKE_LANES = ("lane", "track", "opposite_lane")
+
+
+def bike_lane_sides(way: Way) -> tuple[bool, bool]:
+    """Whether a painted or separated bike lane runs on the (left, right) of the way's
+    point order. `cycleway=lane` is both sides on a two-way road and the right of travel
+    on a one-way road."""
+    t = way.tags
+    both = t.get("cycleway:both") in _BIKE_LANES
+    left = both or t.get("cycleway:left") in _BIKE_LANES
+    right = both or t.get("cycleway:right") in _BIKE_LANES
+    if t.get("cycleway") in _BIKE_LANES:
+        if way.oneway == 0:
+            left = right = True
+        elif way.oneway > 0:
+            right = True
+        else:
+            left = True
+    return left, right
+
+
+def driving_lanes(way: Way) -> int:
+    """`lanes`, else one each way (one on a one-way road or roundabout). Counting lanes
+    from the road's width painted bike lanes and parking as extra traffic lanes."""
+    return way.lanes or (1 if way.oneway else 2)
+
+
 def road_width_m(way: Way, roads_cfg: dict) -> float:
-    """`width` tag, else lanes × lane width + shoulders (never under the class default),
-    else per-class default, else residential default."""
+    """`width` tag, else lanes × lane width + bike lanes + shoulders (never under the class
+    default; a roundabout's ring has no class floor), else per-class default, else
+    residential default."""
     w = parse_length_m(way.tags.get("width"))
     if w is not None and w > 0:
         return w
     defaults = roads_cfg["default_width_m"]
     default = float(defaults.get(way.highway, defaults["residential"]))
-    if way.lanes:
-        lanes_w = way.lanes * float(roads_cfg["lane_width_m"]) + 2.0 * float(
-            roads_cfg.get("shoulder_m", 0.0)
-        )
-        return max(lanes_w, default)
+    bl, br = bike_lane_sides(way)
+    bikes = (int(bl) + int(br)) * float(roads_cfg.get("bike_lane_m", 1.5))
+    shoulders = 2.0 * float(roads_cfg.get("shoulder_m", 0.0))
+    lane_w = float(roads_cfg["lane_width_m"])
+    if way.is_roundabout:
+        return driving_lanes(way) * lane_w + bikes + shoulders
+    if way.oneway:
+        # One half of a divided road: the class default is a two-way width, and two
+        # halves at full width overlapped (a kerb down the middle of Reed Market Road).
+        default *= float(roads_cfg.get("oneway_width_factor", 0.6))
+    if way.lanes or bikes:
+        return max(driving_lanes(way) * lane_w + bikes + shoulders, default)
     return default
+
+
+@dataclass
+class LaneLayout:
+    """Where a way's lanes are, across the road (metres, left of the point order
+    positive). `lanes` holds (centre offset, +1 along the point order or -1 against)."""
+
+    lane_w: float
+    lanes: list[tuple[float, int]]
+    centre_turn_m: float  # width of a shared centre turn lane (0: none)
+    left_edge: float  # outer edge of the driving lanes on each side
+    right_edge: float
+    bike_left: bool
+    bike_right: bool
+
+    def kerb_offsets(self, travel: int, drive_side: str) -> list[float]:
+        """Distances from the centreline toward the kerb side of travel (the right in
+        right-hand traffic) of the lanes going `travel` (+1/-1), kerb lane first."""
+        ks = (-1.0 if drive_side == "right" else 1.0) * travel
+        return sorted((o * ks for o, d in self.lanes if d == travel), reverse=True)
+
+
+def lane_layout(way: Way, width: float, roads_cfg: dict, drive_side: str = "right") -> LaneLayout:
+    """Driving lanes side by side with any bike lanes outside them, the block centred in
+    the road (parking and shoulders take what is left at the kerbs)."""
+    lane_cfg = float(roads_cfg["lane_width_m"])
+    bike_w = float(roads_cfg.get("bike_lane_m", 1.5))
+    bl, br = bike_lane_sides(way)
+    n = driving_lanes(way)
+    t = way.tags
+    if way.oneway:
+        fwd, bwd, centre = n, 0, 0
+    else:
+
+        def _int(key: str) -> int | None:
+            try:
+                return int(float(t[key])) if key in t else None
+            except ValueError:
+                return None
+
+        f, b = _int("lanes:forward"), _int("lanes:backward")
+        if f is None and b is None:
+            f = b = max(1, n // 2)
+        elif f is None:
+            f = max(1, n - b)
+        elif b is None:
+            b = max(1, n - f)
+        fwd, bwd = f, b
+        centre = max(0, n - f - b) if way.lanes else 0
+    count = fwd + bwd + centre
+    room = width - bike_w * (int(bl) + int(br)) - 0.5
+    lane_w = max(2.5, min(lane_cfg, room / max(count, 1)))
+    lanes: list[tuple[float, int]] = []
+    s = -1.0 if drive_side == "right" else 1.0  # side of the point order traffic along it keeps to
+    if way.oneway:
+        travel = 1 if way.oneway > 0 else -1
+        total = n * lane_w + bike_w * (int(bl) + int(br))
+        left = total / 2.0 - (bike_w if bl else 0.0)
+        for j in range(n):
+            lanes.append((left - lane_w * (j + 0.5), travel))
+        left_edge, right_edge = left, left - n * lane_w
+        c = 0.0
+    else:
+        c = centre * lane_w
+        for i in range(fwd):
+            lanes.append((s * (c / 2.0 + lane_w * (i + 0.5)), 1))
+        for i in range(bwd):
+            lanes.append((-s * (c / 2.0 + lane_w * (i + 0.5)), -1))
+        n_left = bwd if s < 0 else fwd
+        n_right = fwd if s < 0 else bwd
+        left_edge = c / 2.0 + n_left * lane_w
+        right_edge = -(c / 2.0 + n_right * lane_w)
+    return LaneLayout(lane_w, lanes, c, left_edge, right_edge, bl, br)
 
 
 def road_maxspeed_mps(way: Way, roads_cfg: dict) -> float:
@@ -274,26 +382,45 @@ def height_across(
     return right_y + (left_y - right_y) * t
 
 
-def marking_offsets(way: Way, width: float, roads_cfg: dict) -> list[tuple[float, str]]:
-    """Lateral offsets (m, left positive) and kinds ("center", "lane", "edge") of painted lines.
-
-    Lane count comes from the `lanes` tag, else the width divided by the configured lane width.
-    """
+def marking_offsets(
+    way: Way, width: float, roads_cfg: dict, layout: LaneLayout | None = None
+) -> list[tuple[float, str]]:
+    """Lateral offsets (m, left positive) and kinds ("center", "lane", "edge") of painted
+    lines, from the lane layout: a centre line (two, around a centre turn lane), lines
+    between lanes going the same way, a solid line inside each bike lane, and edge lines
+    at the road's edge where there is no bike lane. Unmarked classes (Bend's residential
+    streets) get none unless tagged `lane_markings=yes` or striped for bikes;
+    `lane_markings=no` gets none."""
     mc = roads_cfg["markings"]
     if not mc.get("enabled", True) or way.highway in mc.get("skip_classes", []):
         return []
-    lane_w = float(roads_cfg["lane_width_m"])
-    n = way.lanes or max(1, int(round(width / lane_w)))
-    spacing = width / n
+    lay = layout or lane_layout(way, width, roads_cfg)
+    lm = way.tags.get("lane_markings")
+    if lm == "no":
+        return []
+    striped = lm == "yes" or lay.bike_left or lay.bike_right
+    if way.highway in mc.get("unmarked_classes", []) and not striped:
+        return []
     out: list[tuple[float, str]] = []
-    if way.oneway:
-        out += [(width / 2.0 - spacing * k, "lane") for k in range(1, n)]
-    else:
-        out.append((0.0, "center"))
-        out += [(s * spacing * k, "lane") for k in range(1, n // 2) for s in (1.0, -1.0)]
+    if not way.oneway:
+        if lay.centre_turn_m > 0:
+            out += [(lay.centre_turn_m / 2.0, "center"), (-lay.centre_turn_m / 2.0, "center")]
+        else:
+            out.append((0.0, "center"))
+    # Lines between neighbouring lanes going the same way.
+    ordered = sorted(lay.lanes, reverse=True)
+    for (o1, d1), (o2, d2) in zip(ordered, ordered[1:], strict=False):
+        if d1 == d2:
+            out.append(((o1 + o2) / 2.0, "lane"))
     inset = width / 2.0 - float(mc["edge_inset_m"])
-    if inset > 0.5:
-        out += [(inset, "edge"), (-inset, "edge")]
+    if lay.bike_left:
+        out.append((lay.left_edge, "edge"))
+    elif inset > 0.5 and way.highway not in mc.get("no_edge_classes", []):
+        out.append((inset, "edge"))
+    if lay.bike_right:
+        out.append((lay.right_edge, "edge"))
+    elif inset > 0.5 and way.highway not in mc.get("no_edge_classes", []):
+        out.append((-inset, "edge"))
     return out
 
 
@@ -525,3 +652,103 @@ def arm_edge_height(xyz: np.ndarray, at: int, radius: float) -> float:
         else:
             best = min(best, float(pts[i, 1]))
     return best
+
+
+def roundabout_island(
+    ring_xyz: np.ndarray,
+    edge_y: np.ndarray,
+    edge_off: float,
+    side: float,
+    centre_xz: np.ndarray,
+    cfg: dict,
+) -> tuple[tuple[np.ndarray, np.ndarray] | None, np.ndarray | None, np.ndarray | None]:
+    """The truck apron (a low concrete band inside the ring) and the line of the island's
+    kerb behind it, for one ring way. `edge_off` is the island-side edge of the ring
+    (lateral offset, left positive), `side` the sign toward the island. Returns
+    (apron mesh, kerb inner line, kerb outer line), or Nones for a mini roundabout whose
+    island is too small to build (it stays painted asphalt)."""
+    if len(ring_xyz) < 2:
+        return None, None, None
+    edge = offset_polyline(ring_xyz, edge_off)
+    island_r = float(np.linalg.norm(edge[:, [0, 2]] - centre_xz, axis=1).mean())
+    apron_w = min(float(cfg.get("apron_m", 1.5)), island_r - float(cfg.get("min_island_m", 1.5)))
+    if apron_w < 0.5:
+        return None, None, None
+    y = edge_y + float(cfg.get("apron_lift_m", 0.04))
+    mid = offset_polyline(ring_xyz, edge_off + side * apron_w / 2.0)
+    mid[:, 1] = y
+    # ribbon_mesh's left edge is +offset: give each edge its height.
+    apron = ribbon_mesh(mid, apron_w, y, y)
+    inner = offset_polyline(ring_xyz, edge_off + side * apron_w)
+    outer = offset_polyline(ring_xyz, edge_off + side * (apron_w + float(cfg.get("kerb_m", 0.3))))
+    inner[:, 1] = y
+    outer[:, 1] = y
+    return apron, inner, outer
+
+
+def yield_teeth(
+    way_xyz: np.ndarray,
+    travel: int,
+    back_m: float,
+    kerb_offsets: list[float],
+    lane_w: float,
+    drive_side: str,
+    cfg: dict,
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """A row of white triangles ("shark teeth", apex toward the driver) across each lane of
+    a way entering a roundabout, `back_m` before the ring. `travel` +1 means the way's last
+    point is at the ring."""
+    pts = np.asarray(way_xyz, dtype=np.float64)
+    if travel == 1:
+        pts = pts[::-1]  # start at the ring, walk away from it
+    seg = np.linalg.norm(np.diff(pts[:, [0, 2]], axis=0), axis=1)
+    cum = np.concatenate([[0.0], np.cumsum(seg)])
+    if cum[-1] < back_m + 1.0:
+        return None
+    i = int(np.searchsorted(cum, back_m) - 1)
+    i = max(0, min(i, len(seg) - 1))
+    f = (back_m - cum[i]) / seg[i] if seg[i] > 0 else 0.0
+    p = pts[i] + (pts[i + 1] - pts[i]) * f
+    away = pts[i + 1] - pts[i]
+    away[1] = 0.0
+    away /= max(np.linalg.norm(away), 1e-6)
+    d = -away  # direction of travel, toward the ring
+    left = np.array([d[2], 0.0, -d[0]])
+    kerb = -left if drive_side == "right" else left
+    base = float(cfg.get("tooth_base_m", 0.5))
+    height = float(cfg.get("tooth_height_m", 0.75))
+    spacing = float(cfg.get("tooth_spacing_m", 0.8))
+    n = max(1, int(lane_w * 0.9 / spacing))
+    verts, faces = [], []
+    for k in kerb_offsets:
+        centre = p + kerb * k
+        for j in range(n):
+            c = centre + kerb * ((j - (n - 1) / 2.0) * spacing)
+            v0 = len(verts)
+            verts += [c + kerb * base / 2.0, c - kerb * base / 2.0, c + away * height]
+            faces.append([v0, v0 + 1, v0 + 2])
+    if not verts:
+        return None
+    return np.array(verts), np.array(faces, dtype=np.int64)
+
+
+def dash_runs(line_xyz: np.ndarray, dash_m: float, gap_m: float) -> list[np.ndarray]:
+    """Cut a polyline into dashes `dash_m` long every `dash_m + gap_m`, each dash a short
+    polyline that follows the line's bends and heights."""
+    pts = np.asarray(line_xyz, dtype=np.float64)
+    if len(pts) < 2 or dash_m <= 0:
+        return [pts]
+    seg = np.linalg.norm(np.diff(pts[:, [0, 2]], axis=0), axis=1)
+    cum = np.concatenate([[0.0], np.cumsum(seg)])
+    total = cum[-1]
+    period = dash_m + gap_m
+    out = []
+    start = (total % period) / 2.0  # centre the pattern so both ends look alike
+    while start + dash_m <= total + 1e-6:
+        end = start + dash_m
+        inside = (cum > start) & (cum < end)
+        s_vals = np.concatenate([[start], cum[inside], [end]])
+        dash = np.column_stack([np.interp(s_vals, cum, pts[:, k]) for k in range(3)])
+        out.append(dash)
+        start += period
+    return out

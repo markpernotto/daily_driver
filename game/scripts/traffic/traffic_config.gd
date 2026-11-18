@@ -42,6 +42,9 @@ extends Resource
 ## Two telemetry samples in a row under this frame rate thin the traffic by
 ## `throttle_factor`, down to `throttle_min_cars`; the preset itself is unchanged.
 @export var throttle_below_fps: float = 60.0
+## The same in the headset, which runs at `XrConfig.target_refresh_rate` (72): rush hour
+## held 64 to 69 there on 2026-11-18 without ever reaching the flat-screen threshold.
+@export var throttle_below_fps_xr: float = 69.0
 @export var throttle_factor: float = 0.75
 @export var throttle_min_cars: int = 6
 

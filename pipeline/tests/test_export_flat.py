@@ -19,7 +19,7 @@ NET = {
             "type": "way",
             "id": 10,
             "nodes": [1, 2, 3],
-            "tags": {"highway": "residential", "name": "NW Wall St", "lanes": "2"},
+            "tags": {"highway": "secondary", "name": "NW Wall St", "lanes": "2"},
         },
         {
             "type": "way",
@@ -48,6 +48,10 @@ def test_flat_build(tmp_path):
     assert graph["edges"][1]["oneway"] == 1
     assert graph["controls"][0]["type"] == "give_way"
     assert graph["edges"][0]["maxspeed_mps"] > 0
+    # Lane centres for the game, kerb lane first: one each way, none against a one-way.
+    assert graph["edges"][0]["lane_kerb"]["fwd"] == [1.8]
+    assert graph["edges"][0]["lane_kerb"]["bwd"] == [1.8]
+    assert graph["edges"][1]["lane_kerb"]["bwd"] == []
     meta_path = write_tiles(cfg, frame, layers, graph, None, tmp_path)
     meta = json.loads(meta_path.read_text())
     assert meta["tiles"] and all((tmp_path / f"{t['name']}.glb").exists() for t in meta["tiles"])

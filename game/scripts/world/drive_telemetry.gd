@@ -33,6 +33,7 @@ var _ride_max_mph := 0.0
 var _prev_vy := 0.0
 var _jolt_cool := 0.0
 var _wheels: Array = []
+var _hit_cool := {}
 
 
 func setup(cfg: TelemetryConfig, vehicle: CarController, tile_world: TileWorld, traffic_manager: TrafficManager, xr_rig: XrRig, session_log: InfractionLog) -> void:
@@ -46,6 +47,24 @@ func setup(cfg: TelemetryConfig, vehicle: CarController, tile_world: TileWorld, 
 	for c in car.get_children():
 		if c is VehicleWheel3D:
 			_wheels.append(c)
+	# Anything the body itself touches (not the wheels): another car, a kerb, a building,
+	# a tree, or the road under a bottomed-out chassis, as `hit` events.
+	car.contact_monitor = true
+	car.max_contacts_reported = maxi(car.max_contacts_reported, 4)
+	car.body_entered.connect(_on_hit)
+
+
+func _on_hit(body: Node) -> void:
+	if log == null or get_tree().paused:
+		return
+	var what := "traffic car" if body is TrafficCar else str(body.name).trim_suffix("_col")
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < float(_hit_cool.get(what, 0.0)):
+		return
+	_hit_cool[what] = now + config.jolt_cooldown_s
+	var p := car.global_position
+	log.write({"type": "hit", "what": what, "speed_mph": roundi(car.speed_mph()), "road": _road_at(p),
+		"position": [snappedf(p.x, 0.1), snappedf(p.y, 0.1), snappedf(p.z, 0.1)]})
 
 
 func _process(delta: float) -> void:

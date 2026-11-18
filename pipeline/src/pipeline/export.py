@@ -17,11 +17,13 @@ from pipeline.roads import (
     abutment_height,
     arm_edge_height,
     class_lift_m,
+    dash_runs,
     densify_indexed,
     disc_mesh,
     disc_ring,
     height_across,
     keep_outside,
+    lane_layout,
     marking_offsets,
     offset_polyline,
     pin_heights,
@@ -31,12 +33,14 @@ from pipeline.roads import (
     ribbon_mesh,
     road_maxspeed_mps,
     road_width_m,
+    roundabout_island,
     runs,
     shift_to_pins,
     smooth_heights,
     smooth_raise,
     underpass_crossings,
     underpass_heights,
+    yield_teeth,
 )
 from pipeline.scenery import (
     Scenery,
@@ -86,13 +90,24 @@ def build_roads(
     node_degree: dict[int, int] = defaultdict(int)
     node_max_width: dict[int, float] = defaultdict(float)
     widths: dict[int, float] = {}
+    ring_nodes: dict[int, float] = {}
     for w in osm.ways:
         widths[w.osm_id] = road_width_m(w, rc)
         for nid in w.node_ids:
             node_degree[nid] += 1
             node_max_width[nid] = max(node_max_width[nid], widths[w.osm_id])
+            if w.is_roundabout:
+                ring_nodes[nid] = max(ring_nodes.get(nid, 0.0), widths[w.osm_id])
+    # Where a street meets a roundabout the junction disc is the ring's width, not the
+    # street's: an 11 m disc on a 6 m ring bulged a lobe of asphalt into the island at
+    # every entry.
+    for nid, ring_w in ring_nodes.items():
+        node_max_width[nid] = ring_w
+    drive_side = cfg.city.get("drive_side", "right")
     node_xyz: dict[int, np.ndarray] = {}
     mark_lift = float(rc["markings"]["lift_mm"]) / 1000.0
+    dash_m = float(rc["markings"].get("lane_dash_m", 0.0))
+    gap_m = float(rc["markings"].get("lane_gap_m", 0.0))
     mark_w = {
         "center": float(rc["markings"]["center_width_m"]),
         "lane": float(rc["markings"]["line_width_m"]),
@@ -247,7 +262,8 @@ def build_roads(
                 radius = node_max_width[nid] / 2.0
                 junctions.append((p, radius))
                 arm_floor[nid] = min(arm_floor[nid], arm_edge_height(xyz, int(orig_idx[k]), radius))
-        pending.append((w, xyz, width, lift, junctions))
+        layout = lane_layout(w, width, rc, drive_side)
+        pending.append((w, xyz, width, lift, junctions, layout))
         edges.append(
             {
                 "id": w.osm_id,
@@ -258,6 +274,13 @@ def build_roads(
                 "lanes": w.lanes,
                 "turn_lanes": w.tags.get("turn:lanes", ""),
                 "width_m": width,
+                # Lane centres measured from the centreline toward the kerb side of
+                # travel, kerb lane first, for travel along the points (fwd) and against
+                # them (bwd): the same layout the lines are painted from.
+                "lane_kerb": {
+                    "fwd": [round(o, 2) for o in layout.kerb_offsets(1, drive_side)],
+                    "bwd": [round(o, 2) for o in layout.kerb_offsets(-1, drive_side)],
+                },
                 "maxspeed_mps": round(road_maxspeed_mps(w, rc), 3),
                 "roundabout": w.is_roundabout,
                 "bridge": w.is_bridge,
@@ -275,7 +298,12 @@ def build_roads(
             max_band_m=float(tc.get("embankment_max_m", 40.0)),
         )
     # Pass 3: ribbons and paint.
-    for w, xyz, width, lift, junctions in pending:
+    # Roundabout rings: their centre, so the island side of each ring way is known.
+    ring_centre = _ring_centres([(w, xyz) for w, xyz, *_ in pending if w.is_roundabout])
+    rbc = cfg.raw.get("roundabouts", {})
+    apron_meshes: list[tuple[np.ndarray, np.ndarray]] = []
+    ends: dict[int, list[tuple[Way, np.ndarray, float, object]]] = defaultdict(list)
+    for w, xyz, width, lift, junctions, layout in pending:
         half = width / 2.0
         left_y = right_y = xyz[:, 1]
         if hf is not None and not w.is_bridge:
@@ -300,7 +328,25 @@ def build_roads(
                 edge = offset_polyline(xyz, side * half)
                 edge[:, 1] = left_y if side > 0 else right_y
                 road_meshes.append(curb_mesh(edge, edge, -deck))
-        offsets = marking_offsets(w, width, rc)
+        offsets = marking_offsets(w, width, rc, layout)
+        island_side = 0.0
+        if w.is_roundabout and w.osm_id in ring_centre:
+            c = ring_centre[w.osm_id]
+            lpts = offset_polyline(xyz, 1.0)
+            d_left = np.linalg.norm(lpts[:, [0, 2]] - c, axis=1).mean()
+            d_mid = np.linalg.norm(xyz[:, [0, 2]] - c, axis=1).mean()
+            island_side = 1.0 if d_left < d_mid else -1.0
+            if rbc.get("enabled", True):
+                edge_y = left_y if island_side > 0 else right_y
+                apron, k_in, k_out = roundabout_island(
+                    xyz, edge_y, island_side * half, island_side, c, rbc
+                )
+                if apron is not None:
+                    apron_meshes.append(apron)
+                    curb_meshes.append(curb_mesh(k_in, k_out, float(cc.get("height_m", 0.15))))
+        elif not w.is_roundabout:
+            for end in (0, -1):
+                ends[w.node_ids[end]].append((w, xyz, width, layout, end))
         want_curbs = cc.get("enabled", False) and w.highway not in cc.get("skip_classes", [])
         if offsets or want_curbs:
             keep = keep_outside(xyz, junctions)
@@ -309,6 +355,8 @@ def build_roads(
                     # Bridges get railings instead of curbs.
                     curb_h = float(cc["bridge_rail_m"] if w.is_bridge else cc["height_m"])
                     for side in (1.0, -1.0):
+                        if side == island_side:
+                            continue  # the island's own kerb sits behind its apron
                         edge_y = left_y[idx] if side > 0 else right_y[idx]
                         inner = offset_polyline(xyz[idx], side * half)
                         outer = offset_polyline(xyz[idx], side * (half + float(cc["width_m"])))
@@ -320,9 +368,27 @@ def build_roads(
                 for off, kind in offsets:
                     line = offset_polyline(xyz[idx], off)
                     line[:, 1] = height_across(left_y[idx], right_y[idx], half, off) + mark_lift
-                    (center_meshes if kind == "center" else lane_meshes).append(
-                        ribbon_mesh(line, mark_w[kind])
-                    )
+                    target = center_meshes if kind == "center" else lane_meshes
+                    if kind == "lane" and dash_m > 0:
+                        target += [
+                            ribbon_mesh(d, mark_w[kind]) for d in dash_runs(line, dash_m, gap_m)
+                        ]
+                    else:
+                        target.append(ribbon_mesh(line, mark_w[kind]))
+    # Yield markings (a row of white triangles) across each lane entering a roundabout.
+    if rbc.get("yield_markings", True):
+        for nid, ring_w in ring_nodes.items():
+            for w, xyz, _width, layout, end in ends.get(nid, []):
+                travel = 1 if end == -1 else -1  # toward the ring
+                if w.oneway and w.oneway != travel:
+                    continue
+                back = ring_w / 2.0 + float(rbc.get("yield_back_m", 1.5))
+                lanes = layout.kerb_offsets(travel, drive_side)
+                tri = yield_teeth(xyz, travel, back, lanes, layout.lane_w, drive_side, rbc)
+                if tri is not None:
+                    v, f = tri
+                    v[:, 1] += mark_lift
+                    lane_meshes.append((v, f))
     # Junction discs where ≥ 2 ways meet (degree counts way memberships, so shared node ≥ 2).
     for nid, deg in node_degree.items():
         if deg >= 2 and nid in node_xyz:
@@ -365,8 +431,35 @@ def build_roads(
         "markings_center": _concat(center_meshes),
         "markings_lane": _concat(lane_meshes),
         "curbs": _concat(curb_meshes),
+        "aprons": _concat(apron_meshes),
     }
     return layers, graph
+
+
+def _ring_centres(rings: list[tuple[Way, np.ndarray]]) -> dict[int, np.ndarray]:
+    """Centre (x, z) of each roundabout, keyed by its ring ways' ids: ways sharing nodes
+    belong to one ring, and its centre is the mean of their points."""
+    parent: dict[int, int] = {}
+
+    def find(i: int) -> int:
+        while parent.setdefault(i, i) != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    by_node: dict[int, int] = {}
+    for w, _ in rings:
+        find(w.osm_id)
+        for nid in w.node_ids:
+            if nid in by_node:
+                parent[find(w.osm_id)] = find(by_node[nid])
+            else:
+                by_node[nid] = w.osm_id
+    groups: dict[int, list[np.ndarray]] = defaultdict(list)
+    for w, xyz in rings:
+        groups[find(w.osm_id)].append(xyz[:, [0, 2]])
+    centre = {g: np.vstack(pts).mean(axis=0) for g, pts in groups.items()}
+    return {w.osm_id: centre[find(w.osm_id)] for w, _ in rings}
 
 
 def build_scenery(
@@ -433,6 +526,7 @@ def write_tiles(
         "markings_center": colors["center_line"],
         "markings_lane": colors["lane_line"],
         "curbs": colors["curb"],
+        "aprons": colors["apron"],
         "roofs": colors["roof"],
         "trunks": colors["trunk"],
         "canopy": colors["canopy"],

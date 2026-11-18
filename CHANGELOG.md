@@ -596,6 +596,29 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   - Traffic presets can pack their cars into a smaller area: heavy is 45 cars within
     260 m, and a new rush hour preset is 70 within 220 m (the frame rate guard still
     thins it on the headset).
+- 2026-11-18, after Mark's rush hour drive (64 to 69 fps, three hard knocks):
+  - Road paint follows the real lanes. Where OSM has no `lanes` tag the pipeline counted
+    lanes from the full road width, so bike lanes and parking became extra driving lanes
+    (a 13 m street with bike lanes was painted as four lanes). Lanes now come from
+    `lanes` (else one each way), `lanes:forward`/`backward` and a centre turn lane; bike
+    lanes from `cycleway`, `cycleway:both/left/right` = lane or track get a solid line
+    on their side; residential and unclassified streets are unmarked unless striped for
+    bikes or tagged `lane_markings=yes`; `lane_markings=no` gets no paint.
+  - tiles.json edges carry `lane_kerb` (lane centres toward the kerb, per direction) from
+    that same layout; `TileWorld.lane_offset` and traffic read it, so cars and spawns sit
+    where the paint says.
+  - Roundabouts: the ring is its lanes wide (a single-lane ring was 11 m, a class
+    default), entry discs are the ring's width (they bulged into the island), the island
+    gets a concrete truck apron and a kerb, and each entry lane gets yield triangles.
+  - Traffic was already keeping to the limits (new `tools/speed_probe.gd`: 82 to 85 % of
+    the limit on average, nothing 5 mph over, on three parts of town).
+  - Headset frame rate guard: `throttle_below_fps_xr` (69) thins traffic in the headset;
+    the 60 fps threshold never fired at 64 to 69.
+  - The car body's collisions are logged as `hit` events (traffic car, curbs, buildings,
+    trunks...) and listed by the report. The three hard knocks in Mark's drive had no
+    kerb, building or tree within 6 m, so they were most likely other cars.
+  - New `tools/road_shot.gd` (needs a window) saves a driver's-eye and a top-down picture
+    of a street or spot, to check paint and roundabouts by eye.
 - Still open for Phase 4: Mark's 15 minute drive, railway crossings (railways are not
   fetched yet; see the Cannonball notes), the hood and dash against his seat, and
   the main menu in the headset (the drive starts straight into the selected city, so the

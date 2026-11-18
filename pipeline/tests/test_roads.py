@@ -122,9 +122,12 @@ def test_marking_offsets_two_way_and_one_way():
     from pipeline.roads import Way, keep_outside, marking_offsets, offset_polyline, runs
 
     rc = Config.load("config.yaml").roads
-    two_way = Way(1, "residential", [1, 2], {"lanes": "2"})
+    two_way = Way(1, "secondary", [1, 2], {"lanes": "2"})
     kinds = [k for _, k in marking_offsets(two_way, 7.0, rc)]
     assert kinds == ["center", "edge", "edge"]
+    # Residential streets are unmarked unless striped for bikes or tagged.
+    assert marking_offsets(Way(5, "residential", [1, 2], {"lanes": "2"}), 9.5, rc) == []
+    assert marking_offsets(Way(6, "tertiary", [1, 2], {"lane_markings": "no"}), 11.0, rc) == []
     four_lane = Way(2, "primary", [1, 2], {"lanes": "4"})
     assert [k for _, k in marking_offsets(four_lane, 14.0, rc)].count("lane") == 2
     one_way = Way(3, "tertiary", [1, 2], {"oneway": "yes", "lanes": "2"})
@@ -278,3 +281,89 @@ def test_smooth_raise_clears_the_ground_without_ripples():
     out = smooth_raise(base, need, 2)
     assert np.all(out >= need - 1e-12) and np.all(out >= base)
     assert np.max(np.abs(np.diff(out[5:-5]))) < 0.05
+
+
+def test_lane_layout_bike_lanes_not_driving_lanes():
+    from pipeline.config import Config
+    from pipeline.roads import Way, lane_layout, marking_offsets
+
+    rc = Config.load("config.yaml").roads
+    # A 13 m primary with no lanes tag and bike lanes both sides: one lane each way, a
+    # bike line each side, no phantom second lanes.
+    w = Way(1, "primary", [1, 2], {"cycleway": "lane"})
+    width = road_width_m(w, rc)
+    lay = lane_layout(w, width, rc, "right")
+    assert len(lay.lanes) == 2
+    offs = marking_offsets(w, width, rc, lay)
+    assert [k for _, k in offs].count("lane") == 0
+    assert [k for _, k in offs].count("edge") == 2
+    assert lay.kerb_offsets(1, "right") == [pytest.approx(1.8)]
+    assert lay.kerb_offsets(-1, "right") == [pytest.approx(1.8)]
+    # Bike lane on the right only of a one-way road: the lanes shift left.
+    ow = Way(2, "tertiary", [1, 2], {"oneway": "yes", "lanes": "2", "cycleway:right": "lane"})
+    lay = lane_layout(ow, road_width_m(ow, rc), rc, "right")
+    kerb = lay.kerb_offsets(1, "right")
+    assert len(kerb) == 2 and kerb[0] > kerb[1]
+    assert lay.kerb_offsets(-1, "right") == []
+    # Centre turn lane: lanes=3 with one each way.
+    tw = Way(3, "secondary", [1, 2], {"lanes": "3", "lanes:forward": "1", "lanes:backward": "1"})
+    lay = lane_layout(tw, road_width_m(tw, rc), rc, "right")
+    assert lay.centre_turn_m == pytest.approx(3.6)
+    assert [k for _, k in marking_offsets(tw, road_width_m(tw, rc), rc, lay)].count("center") == 2
+    # Left-hand traffic mirrors the kerb side but not the distances.
+    assert lane_layout(w, width, rc, "left").kerb_offsets(1, "left") == [pytest.approx(1.8)]
+
+
+def test_roundabout_ring_width_and_yield_teeth():
+    import numpy as np
+
+    from pipeline.config import Config
+    from pipeline.roads import Way, yield_teeth
+
+    rc = Config.load("config.yaml").roads
+    ring = Way(1, "tertiary", [1, 2, 1], {"junction": "roundabout"})
+    assert road_width_m(ring, rc) == pytest.approx(3.6 + 2.0)
+    approach = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, -20.0]])  # ends at the ring, heading -Z
+    tri = yield_teeth(approach, 1, 4.0, [1.8], 3.6, "right", {})
+    assert tri is not None
+    v, f = tri
+    assert len(f) >= 3
+    # On the right of travel (+X when heading -Z), 4 m short of the ring (z = -16).
+    assert v[:, 0].mean() == pytest.approx(1.8, abs=0.01)
+    assert v[:, 2].max() <= -15.0 and v[:, 2].min() >= -16.5
+
+
+def test_dash_runs_and_oneway_width():
+    import numpy as np
+
+    from pipeline.config import Config
+    from pipeline.roads import Way, dash_runs
+
+    line = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, -36.0]])
+    dashes = dash_runs(line, 3.0, 9.0)
+    assert len(dashes) == 3
+    assert all(np.isclose(abs(d[-1, 2] - d[0, 2]), 3.0) for d in dashes)
+    rc = Config.load("config.yaml").roads
+    assert road_width_m(Way(1, "primary", [1, 2], {"oneway": "yes"}), rc) == pytest.approx(13 * 0.6)
+
+
+def test_fill_rules_only_add_missing_tags():
+    from pipeline.fetch_osm import parse_overpass
+
+    els = [{"type": "node", "id": i, "lat": 44.0 + i * 1e-4, "lon": -121.3} for i in (1, 2, 3)] + [
+        {
+            "type": "way",
+            "id": 10,
+            "nodes": [1, 2],
+            "tags": {"highway": "secondary", "name": "W", "oneway": "yes"},
+        },
+        {
+            "type": "way",
+            "id": 11,
+            "nodes": [2, 3],
+            "tags": {"highway": "secondary", "name": "W", "oneway": "yes", "lanes": "3"},
+        },
+    ]
+    rules = [{"match": {"name": "W", "oneway": "yes"}, "fill": {"lanes": 2}}]
+    osm = parse_overpass({"elements": els}, ["secondary"], None, rules)
+    assert [w.lanes for w in osm.ways] == [2, 3]

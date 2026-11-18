@@ -84,6 +84,11 @@ def jolts(events):
     for road, es in rows[:12]:
         worst = max(es, key=lambda e: abs(e["accel_mps2"]))
         print("  %5d  %11.1f  %6d  %s  %s" % (len(es), abs(worst["accel_mps2"]), worst.get("speed_mph", 0), road, worst.get("position")))
+    hits = [e for e in events if e.get("type") == "hit"]
+    if hits:
+        print("  things the car body hit (what, mph, road, position):")
+        for e in hits[:20]:
+            print("    %-12s %4d  %s  %s" % (e.get("what"), e.get("speed_mph", 0), e.get("road", ""), e.get("position")))
     worst_spots = sorted((e for e in events if e.get("type") == "perf" and e.get("ride_max", 0) >= 6.0), key=lambda e: -e["ride_max"])[:8]
     if worst_spots:
         print("  worst 10 s windows (ride_max m/s^2, road, position):")

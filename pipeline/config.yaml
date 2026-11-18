@@ -43,6 +43,11 @@ roads:
   edge_lift_smooth_samples: 2
   lift_m: 0.15           # ribbon height above terrain
   lane_width_m: 3.6
+  # A painted bike lane (OSM cycleway=lane or track, by side), outside the driving lanes.
+  bike_lane_m: 1.5
+  # A one-way way without width or lanes tags takes this share of its class default (the
+  # default is a two-way street; divided roads are mapped as two one-way halves).
+  oneway_width_factor: 0.6
   shoulder_m: 1.0        # paved shoulder / gutter each side, added to lanes-based widths
   # Z-fighting offsets by class, millimeters, added to lift_m. Higher class draws on top.
   class_offset_mm:
@@ -107,6 +112,14 @@ roads:
   markings:
     enabled: true
     skip_classes: [service]
+    # No paint unless tagged lane_markings=yes or striped for bikes: Bend's residential
+    # streets have no centre line. Ways tagged lane_markings=no are never painted.
+    unmarked_classes: [residential, unclassified]
+    # No edge (fog) line at the road's edge on these; a bike lane's line is still painted.
+    no_edge_classes: [residential, unclassified]
+    # Lines between lanes going the same way are dashed (US: 10 ft dash, 30 ft gap).
+    lane_dash_m: 3.0
+    lane_gap_m: 9.0
     center_width_m: 0.15
     line_width_m: 0.1
     edge_inset_m: 0.25     # edge line center this far inside the ribbon edge
@@ -118,9 +131,24 @@ roads:
     center_line: [0.95, 0.78, 0.15]
     lane_line: [0.92, 0.92, 0.90]
     curb: [0.72, 0.72, 0.70]
+    apron: [0.58, 0.55, 0.50]
     roof: [0.36, 0.33, 0.31]
     trunk: [0.35, 0.25, 0.15]
     canopy: [0.16, 0.40, 0.20]
+
+# Roundabout islands: a raised kerb around the island behind a low concrete truck apron,
+# and yield triangles across each entry. Rings narrower than the island floor stay asphalt.
+roundabouts:
+  enabled: true
+  apron_m: 1.5
+  apron_lift_m: 0.04
+  min_island_m: 1.5
+  kerb_m: 0.3
+  yield_markings: true
+  yield_back_m: 1.5      # past the ring's edge, toward the driver
+  tooth_base_m: 0.5
+  tooth_height_m: 0.75
+  tooth_spacing_m: 0.8
 
 buildings:
   enabled: true
@@ -219,6 +247,9 @@ paths:
   # {city} is replaced with the city id.
   out_dir: ../game/world/tiles/{city}
 
-# Local fixes for OSM errors, applied after fetch. Keyed by OSM way id.
+# Local fixes for OSM errors, applied after fetch. `ways`: tags replaced by OSM way id.
+# `fills`: tags added to every way matching `match` that has no value of its own (a city
+# file lists its local knowledge here).
 overrides:
   ways: {}
+  fills: []

@@ -127,8 +127,15 @@ def overpass_post(
     raise RuntimeError(f"all Overpass servers failed: {last}")
 
 
-def parse_overpass(payload: dict, drivable: list[str], overrides: dict | None = None) -> OsmData:
+def parse_overpass(
+    payload: dict, drivable: list[str], overrides: dict | None = None, fills: list | None = None
+) -> OsmData:
+    """`overrides` replaces tags by way id; each `fills` rule ({match: {tag: value},
+    fill: {tag: value}}) adds tags to every way whose tags match, only where the way has
+    no value of its own (local knowledge for untagged ways, e.g. Bend's downtown
+    one-ways have two lanes)."""
     overrides = overrides or {}
+    fills = fills or []
     nodes: dict[int, Node] = {}
     ways: list[Way] = []
     restrictions: list[Restriction] = []
@@ -144,6 +151,10 @@ def parse_overpass(payload: dict, drivable: list[str], overrides: dict | None = 
             nodes[el["id"]] = Node(el["id"], el["lat"], el["lon"], tags)
         elif t == "way":
             tags = dict(el.get("tags", {}))
+            for rule in fills:
+                if all(tags.get(k) == str(v) for k, v in rule.get("match", {}).items()):
+                    for k, v in rule.get("fill", {}).items():
+                        tags.setdefault(k, str(v))
             tags.update(overrides.get(str(el["id"]), {}))
             hw = tags.get("highway")
             if hw in drivable and len(el.get("nodes", [])) >= 2:
@@ -174,7 +185,8 @@ def _parse_restriction(el: dict) -> Restriction | None:
 
 def load_or_fetch(cfg: Config, force: bool = False) -> OsmData:
     payload = fetch_overpass(cfg, force=force)
-    return parse_overpass(payload, cfg.drivable_classes, cfg.raw.get("overrides", {}).get("ways"))
+    ov = cfg.raw.get("overrides", {})
+    return parse_overpass(payload, cfg.drivable_classes, ov.get("ways"), ov.get("fills"))
 
 
 def save_build_json(data: OsmData, path: Path) -> None:

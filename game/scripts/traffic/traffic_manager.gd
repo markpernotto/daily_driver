@@ -47,6 +47,8 @@ var _busy_ticks := 0
 var _low_fps_windows := 0
 ## -1 when the frame rate guard has not stepped in.
 var thinned_to := -1
+## Set by the drive scene: the headset thins on `throttle_below_fps_xr`.
+var in_headset := false
 
 
 func setup(tile_world: TileWorld, road_graph: RoadGraph, traffic_signals: TrafficSignals, driver: Node3D, cfg: TrafficConfig) -> void:
@@ -144,7 +146,8 @@ func busy_ms() -> float:
 
 ## Frame rate guard, fed by DriveTelemetry: two low samples in a row thin the traffic.
 func on_fps(fps: float) -> void:
-	if fps >= config.throttle_below_fps or _target_cars <= config.throttle_min_cars:
+	var floor_fps := config.throttle_below_fps_xr if in_headset else config.throttle_below_fps
+	if fps >= floor_fps or _target_cars <= config.throttle_min_cars:
 		_low_fps_windows = 0
 		return
 	_low_fps_windows += 1
@@ -417,19 +420,22 @@ func _rebuild_lane_points(car: TrafficCar) -> void:
 	var lo := maxi(0, keep - 1)
 	var seg_edge := PackedInt32Array()
 	var seg_lane := PackedInt32Array()
+	var seg_along := PackedByteArray()
 	seg_edge.resize(n - 1)
 	seg_lane.resize(n - 1)
+	seg_along.resize(n - 1)
 	var far_exit := false
 	for a in range(n - 2, lo - 1, -1):
 		var ei := _edge_between(car.path[a], car.path[a + 1])
 		seg_edge[a] = ei
+		seg_along[a] = 1 if ei < 0 or _dir_on_edge(ei, car.path[a], car.path[a + 1]) >= 0 else 0
 		if a == n - 2 or seg_edge[a + 1] != ei:
 			far_exit = a < n - 2 and _turns_far(car.path[a], car.path[a + 1], car.path[a + 2])
 		seg_lane[a] = 99 if far_exit else 0
 	for i in range(keep, n):
 		var a := mini(i, n - 2)
 		var d_out := _flat_dir(car.path[a], car.path[a + 1])
-		var o_out := _lane_off(seg_edge[a], seg_lane[a])
+		var o_out := _lane_off(seg_edge[a], seg_lane[a], seg_along[a] == 1)
 		var node_pos: Vector3 = graph.nodes[car.path[i]]
 		var r_out := d_out.cross(UP) * world.side_sign()  # the kerb side of travel
 		if i == 0 or i == n - 1:
@@ -439,7 +445,7 @@ func _rebuild_lane_points(car: TrafficCar) -> void:
 		# turn keeps the lane right up to the corner (offsetting only along the outgoing
 		# road put the corner point on the incoming road's centreline).
 		var d_in := _flat_dir(car.path[i - 1], car.path[i])
-		var o_in := _lane_off(seg_edge[i - 1], seg_lane[i - 1])
+		var o_in := _lane_off(seg_edge[i - 1], seg_lane[i - 1], seg_along[i - 1] == 1)
 		var r_in := d_in.cross(UP) * world.side_sign()
 		var den := d_in.dot(r_out)
 		var limit := 1.5 * maxf(absf(o_in), absf(o_out))
@@ -450,8 +456,8 @@ func _rebuild_lane_points(car: TrafficCar) -> void:
 		car.path_pts[i] = node_pos + r_in * o_in + d_in * t
 
 
-func _lane_off(ei: int, lane: int) -> float:
-	return world.lane_offset(_edges[ei], lane) if ei >= 0 else 0.0
+func _lane_off(ei: int, lane: int, along: bool) -> float:
+	return world.lane_offset(_edges[ei], lane, along) if ei >= 0 else 0.0
 
 
 func _flat_dir(from_node: int, to_node: int) -> Vector3:
