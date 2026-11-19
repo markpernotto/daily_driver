@@ -171,6 +171,12 @@ func set_score(counts: Dictionary, fines_usd: int = 0) -> void:
 
 
 func _process(_delta: float) -> void:
+	var t_cost := Time.get_ticks_usec()
+	_process_body(_delta)
+	FrameCost.add("hud", t_cost)
+
+
+func _process_body(_delta: float) -> void:
 	if _toast_timer > 0.0:
 		_toast_timer -= _delta
 		if _toast_timer <= 0.0:

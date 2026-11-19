@@ -185,9 +185,74 @@ func _end_lesson() -> void:
 	Session.lesson_path = ""
 
 
+## Debug F3: carries the car (frozen) along the street it is on at `GLIDE_MPH`, for
+## measuring streaming at speed in the headset with nobody at the wheel. F3 again stops.
+const GLIDE_MPH := 100.0
+var _glide: Array[Vector3] = []
+var _glide_i := 0
+var _glide_no_traffic := false
+var _glide_at := Vector3.ZERO
+var _glide_fwd := Vector3.FORWARD
+
+
+func _start_glide() -> void:
+	if not _glide.is_empty():
+		_glide.clear()
+		_car.freeze = false
+		_car.reset_to(_world.nearest_road_transform(_car.global_position))
+		print("bench: glide off")
+		return
+	var hit := _world.nearest_edge(_car.global_position)
+	if hit.is_empty():
+		return
+	var street := str(hit["edge"].get("name", ""))
+	var pts: Array[Vector3] = []
+	for e: Dictionary in _world.meta["graph"]["edges"]:
+		if str(e.get("name", "")) == street and not bool(e.get("bridge", false)):
+			for q: Array in e["points"]:
+				pts.append(Vector3(q[0], q[1], q[2]))
+	var here := _car.global_position
+	var fwd := -_car.global_transform.basis.z
+	pts = pts.filter(func(q: Vector3) -> bool: return (q - here).dot(fwd) > 0.0)
+	pts.sort_custom(func(a: Vector3, b: Vector3) -> bool: return (a - here).dot(fwd) < (b - here).dot(fwd))
+	if pts.size() < 2:
+		return
+	if _glide_no_traffic:
+		_traffic.set_density(0)
+	_glide = pts
+	_glide_i = 0
+	_glide_at = here
+	_glide_fwd = fwd
+	_car.freeze = true
+	print("bench: glide along %s, %d points" % [street, pts.size()])
+
+
+func _glide_step(delta: float) -> void:
+	var left := GLIDE_MPH * 0.44704 * delta
+	while left > 0.0 and _glide_i < _glide.size():
+		var seg := _glide[_glide_i] - _glide_at
+		if seg.length() <= left:
+			left -= seg.length()
+			_glide_at = _glide[_glide_i]
+			_glide_i += 1
+		else:
+			_glide_at += seg.normalized() * left
+			left = 0.0
+	if _glide_i >= _glide.size():
+		_start_glide()  # end of the street: stop
+		return
+	var fwd := _glide[_glide_i] - _glide_at
+	fwd.y = 0.0
+	if fwd.length() > 0.5:
+		_glide_fwd = fwd.normalized()
+	_car.global_transform = Transform3D(Basis.looking_at(_glide_fwd, Vector3.UP), _glide_at + Vector3.UP * 1.5)
+
+
 func _physics_process(_delta: float) -> void:
 	if not _car.is_inside_tree() or get_tree().paused:
 		return  # scene is being torn down, or the pause menu is up
+	if not _glide.is_empty():
+		_glide_step(_delta)
 	if _car.input.just_pressed("camera_toggle") and not _rig.active:  # no chase view in a headset
 		if _chase.current:
 			_cockpit.current = true
@@ -453,7 +518,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Debug builds only: F keys sent over adb (`input keyevent KEYCODE_F5`...) for headset
-## bench work without the menu. F5 next city; F6..F12 hide or show one part of the scene
+## bench work without the menu. F3 glide at speed; F5 next city; F6..F12 hide or show one part of the scene
 ## (buildings, signals, signs, trees, dash, terrain, roads) to find what breaks a view.
 func _bench_key(key: int) -> void:
 	var xr := XRServer.find_interface("OpenXR") as OpenXRInterface
@@ -464,10 +529,12 @@ func _bench_key(key: int) -> void:
 		xr.foveation_level = 0 if _bench_fov == 0 else (_bench_fov - 1) % 3 + 1
 		xr.foveation_dynamic = _bench_fov >= 4
 	elif key == KEY_F2:
-		vp.msaa_3d = Viewport.MSAA_DISABLED if vp.msaa_3d != Viewport.MSAA_DISABLED else Viewport.MSAA_4X
+		_glide_no_traffic = true  # F2: glide with traffic off
+		_start_glide()
+		return
 	elif key == KEY_F3:
-		vp.use_xr = not vp.use_xr
-		vp.use_xr = not vp.use_xr
+		_start_glide()
+		return
 	if key <= KEY_F4:
 		print("bench: F%d foveation %s dynamic %s, msaa %d, render target %s, viewport %s, scale %.2f, %d draws, %d objects, %d primitives" % [
 			key - KEY_F1 + 1, xr.foveation_level if xr else -1, xr.foveation_dynamic if xr else false,
@@ -481,8 +548,8 @@ func _bench_key(key: int) -> void:
 		Session.has_resume = false
 		get_tree().reload_current_scene()
 		return
-	var layers := {KEY_F6: ["roofs"] + range(12).map(func(i: int) -> String: return "walls_%d" % i), KEY_F9: ["trunks", "canopy"], KEY_F11: ["terrain"],
-		KEY_F12: ["roads", "markings_center", "markings_lane", "curbs", "aprons", "paint"]}
+	var layers := {KEY_F6: ["buildings"], KEY_F9: ["trunks", "canopy"], KEY_F11: ["terrain", "far"],
+		KEY_F12: ["roads", "markings", "curbs"]}
 	var shown := true
 	if key == KEY_F7:
 		_signals.visible = not _signals.visible

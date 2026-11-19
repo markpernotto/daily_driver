@@ -4,6 +4,22 @@
 
 tiles:
   size_m: 500
+  # Near tiles merge these layers into one mesh each (colours per vertex): every mesh is a
+  # draw call the headset pays for each frame. A name ending in _ takes every layer that
+  # starts with it (walls_0, walls_1 ...). Layers not listed stay as they are.
+  near_groups:
+    markings: [markings_center, markings_lane]
+    curbs: [curbs, aprons]
+    buildings: [roofs, walls_]
+  # Layers with collision, baked when Godot imports the tile, so the headset builds no
+  # shapes while driving. Terrain is not here: a baked terrain trimesh cost the headset up
+  # to 19 ms to add; the game builds a height field from the heights the terrain node
+  # carries instead, on a worker thread. Paint and canopies need no collision.
+  collision_layers: [roads, curbs, buildings, trunks]
+  # Far tiles (<name>_far.glb, one mesh, no collision) shown beyond the near ring.
+  far_layers: [terrain, roads, buildings, canopy]
+  far_terrain_step: 4        # keep every 4th terrain grid line
+  far_terrain_drop_m: 0.3    # coarse ground sits this far down so it never covers a road
 
 terrain:
   spacing_m: 10.0        # heightfield grid spacing; terrain mesh and road profiles share it

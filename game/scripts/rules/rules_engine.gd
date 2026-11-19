@@ -83,6 +83,12 @@ var enabled := true
 
 
 func _physics_process(delta: float) -> void:
+	var t_cost := Time.get_ticks_usec()
+	_physics_process_body(delta)
+	FrameCost.add("rules", t_cost)
+
+
+func _physics_process_body(delta: float) -> void:
 	if car == null or not car.is_inside_tree() or not enabled:
 		return
 	_timer -= delta

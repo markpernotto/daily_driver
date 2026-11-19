@@ -7,7 +7,10 @@ rate_hz = 250
 beacon_hz = 1.0
 peer_timeout_s = 3.0
 # Fallback when broadcast discovery fails, e.g. ["192.168.1.50"]. Never expire.
-manual_peers = ["192.168.1.32"]   # the Quest, for when its Wi-Fi drops the beacon
+# Put your headset's address in config.local.toml (gitignored), not here:
+#   [network]
+#   manual_peers = ["<headset Wi-Fi address>"]
+manual_peers = []
 
 [devices]
 # Empty = relay every SDL joystick. Otherwise list vendor:product hex pairs to include.

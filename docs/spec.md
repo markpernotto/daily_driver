@@ -1,6 +1,6 @@
 # Bend Drive Sim: Build Spec
 
-Oct 30, 2026 · gmarqu3. Amended Oct 31, 2026: rules enforcement moved from non-goal to goal
+Oct 30, 2026 · Facet Build, LLC. Amended Oct 31, 2026: rules enforcement moved from non-goal to goal
 (see "Rules enforcement and driver education").
 
 ## Overview
@@ -152,7 +152,7 @@ eye point; the chase camera is a flat-screen toggle. Physics tick 90 Hz.
 
 ### Vehicle classes (added 2026-11-01)
 
-Mark's point: a sedan is only one view of Bend's streets. SUVs sit higher, transit vans higher
+A sedan is only one view of Bend's streets. SUVs sit higher, transit vans higher
 still, trucks higher again, and each has its own mass, gearing, steering ratio and roll
 behaviour. A CarSpec carries all of it, so a class is a data file, not code:
 
@@ -174,7 +174,7 @@ lifted to sit on the road. Tall vehicles get lower `wheel_friction_slip` so they
 they roll. The menu cycles vehicles with V; `tests/vehicles_test.gd` drives every spec.
 
 Still open: per-class rules (truck routes, lane position for wide vehicles), trailers for the
-semi, and tuning each class against Mark's hands on the wheel.
+semi, and tuning each class against real hands on the wheel.
 
 | Control | Device input | Behavior |
 | --- | --- | --- |
@@ -283,7 +283,7 @@ wheel directly, and only if one of the four needed axes happens to be index 10.
 
 ## Future: AI co-pilot and simulated hazards (not scheduled)
 
-Mark's direction: a real-time co-pilot giving feedback, and simulated situations that teach
+Direction: a real-time co-pilot giving feedback, and simulated situations that teach
 defensive driving. Design implications to honor now, cheaply:
 
 - The rules module emits structured events (time, position, speed, rule id, severity, context
@@ -305,10 +305,10 @@ defensive driving. Design implications to honor now, cheaply:
       speed-scaled centering and road feel; test SDL haptics on macOS in Phase 0, no hardware
       changes if it fails.
 - [ ] Map extent beyond city limits (Sunriver, Tumalo, Mt. Bachelor)?
-- [ ] Private or open source? Affects ODbL share-alike on distributed derived data.
-- [x] Facet Build, LLC is Mark's company; projects ship under it (facet.build, Facet Puzzles).
-      Sibling repos in ~/Code keep a CLAUDE.md as a living knowledge base with a "decisions
-      already made" section. Facet Puzzles is MIT © Facet Build, LLC; license here still open.
+- [x] Open source (MIT, see `LICENSE`). Built map data that is distributed falls under
+      ODbL share-alike; the repo ships none, `uv run pipeline build` makes it locally.
+- [x] The project ships under Facet Build, LLC (facet.build). CLAUDE.md is a living
+      knowledge base with a "decisions already made" section. Licence: MIT © Facet Build, LLC.
 - [ ] Driver education: is an instructor view or exported session report needed?
 
 ## Risks

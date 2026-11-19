@@ -1,7 +1,10 @@
 #!/bin/zsh
 # One command for the Quest 3. From anywhere:
-#   game/tools/quest.sh            build the apk, install it, start it, show its log
-#   game/tools/quest.sh build      export the apk only (copies the Mac's wheel profile in first)
+#   game/tools/quest.sh [city]          build the apk with one city, install it, start it, show its log
+#   game/tools/quest.sh build [city]    export the apk only (copies the Mac's wheel profile in first)
+#   game/tools/quest.sh cities          list the cities that can go in the headset
+# A headset build holds one city (the install stays small); [city] is its id, e.g. manhattan.
+# Without one, the city of the last build is used (Bend the first time).
 #   game/tools/quest.sh install    install the last apk and start it
 #   game/tools/quest.sh run        start the installed app and show its log
 #   game/tools/quest.sh log        show the app's log (Ctrl-C to stop); saved under game/export/quest_logs/
@@ -23,6 +26,9 @@ ACTIVITY=$PKG/com.godot.game.GodotAppLauncher
 APK=$GAME/export/benddrive-quest.apk
 LOGDIR=$GAME/export/quest_logs
 SESSDIR=$GAME/export/quest_sessions
+CITY_FILE=$GAME/export/quest_city
+TILES=$GAME/world/tiles
+PRESETS=$GAME/export_presets.cfg
 PROFILE="$HOME/Library/Application Support/Godot/app_userdata/Bend Drive/input_profile.json"
 
 need_device() {
@@ -33,16 +39,45 @@ need_device() {
   fi
 }
 
+cities() {
+  for d in "$TILES"/*/; do [[ -f $d/tiles.json ]] && echo "  ${${d%/}:t}"; done
+}
+
+# The city for this build: the argument, else the last one built, else bend.
+pick_city() {
+  local c=${1:-$(cat "$CITY_FILE" 2>/dev/null)}
+  c=${c:-bend}
+  if [[ ! -f $TILES/$c/tiles.json ]]; then
+    echo "No city '$c' built on this Mac. These can go in the headset:" >&2; cities >&2; exit 1
+  fi
+  echo $c
+}
+
 build() {
+  local city id others=()
+  city=$(pick_city "$1") || exit 1
+  # Every other city's tiles stay out of the apk. The preset file is put back afterwards.
+  for d in "$TILES"/*/; do
+    id=${${d%/}:t}
+    [[ $id != $city ]] && others+=("world/tiles/$id/*")
+  done
+  cp "$PRESETS" "$PRESETS.bak"
+  trap 'mv -f "$PRESETS.bak" "$PRESETS"' EXIT
+  local filter=${(j:, :)others}
+  awk -v f="$filter" '!done && /^exclude_filter=/ { print "exclude_filter=\"" f "\""; done=1; next } { print }' \
+    "$PRESETS.bak" > "$PRESETS"
+  mkdir -p "$GAME/export"
+  echo $city > "$CITY_FILE"
+  echo "city in this build: $city"
   if [[ -f $PROFILE ]]; then
     cp "$PROFILE" "$GAME/input_profile.json"
     echo "wheel profile: copied the Mac's calibration into the build"
   else
     echo "wheel profile: none on this Mac yet (calibrate first); the Quest will use its own if it has one"
   fi
-  mkdir -p "$GAME/export"
   echo "exporting the Quest apk (a few minutes)..."
   "$GODOT" --headless --path "$GAME" --export-debug Quest export/benddrive-quest.apk 2>&1 | grep -v "^$" | tail -20
+  mv -f "$PRESETS.bak" "$PRESETS"; trap - EXIT
   ls -lh "$APK"
 }
 
@@ -134,7 +169,8 @@ shot() {
 
 case "${1:-all}" in
   all) build; install; run ;;
-  build) build ;;
+  build) build "$2" ;;
+  cities) cities ;;
   install) install; run ;;
   run) run ;;
   log) log ;;
@@ -145,5 +181,6 @@ case "${1:-all}" in
   report) sessions; python3 "$GAME/tools/drive_report.py" "$GAME/export/quest_sessions" ;;
   awake) need_device; $ADB shell am broadcast -a com.oculus.vrpowermanager.prox_close >/dev/null; echo "headset pretending to be worn" ;;
   asleep) need_device; $ADB shell am broadcast -a com.oculus.vrpowermanager.automation_disable >/dev/null; echo "headset back to normal" ;;
-  *) sed -n 2,10p "$0"; exit 1 ;;
+  *) if [[ -f $TILES/$1/tiles.json ]]; then build "$1"; install; run
+     else sed -n 2,19p "$0"; exit 1; fi ;;
 esac

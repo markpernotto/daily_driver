@@ -23,8 +23,19 @@ from relay.protocol import (
 
 
 def load_config(path: Path) -> dict:
+    """Read `path`, then overlay `config.local.toml` beside it if present (gitignored:
+    this machine's own settings, such as the headset's address in `manual_peers`)."""
     with path.open("rb") as f:
-        return tomllib.load(f)
+        cfg = tomllib.load(f)
+    local = path.with_name("config.local.toml")
+    if local.exists():
+        with local.open("rb") as f:
+            for section, values in tomllib.load(f).items():
+                if isinstance(values, dict):
+                    cfg.setdefault(section, {}).update(values)
+                else:
+                    cfg[section] = values
+    return cfg
 
 
 def _parse_include(items: list[str]) -> list[tuple[int, int]]:

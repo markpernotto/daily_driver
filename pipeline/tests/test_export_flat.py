@@ -59,7 +59,20 @@ def test_flat_build(tmp_path):
     glb = (tmp_path / f"{meta['tiles'][0]['name']}.glb").read_bytes()
     header = json.loads(glb[20 : 20 + int.from_bytes(glb[12:16], "little")])
     names = {n["name"] for n in header["nodes"]}
-    assert {"roads", "terrain", "markings_center", "curbs"} <= names
+    # Near tiles: lines merged into one "markings" mesh with a colour per vertex.
+    # Solid layers carry Godot's "-col" suffix so their collision is baked at import.
+    assert {"roads-col", "terrain", "markings", "curbs-col"} <= names
     assert {m["name"] for m in header["materials"]} >= {"roads", "terrain"}
+    node = next(n for n in header["nodes"] if n["name"] == "markings")
+    marks = header["meshes"][node["mesh"]]
+    assert "COLOR_0" in marks["primitives"][0]["attributes"]
+    # The terrain carries its heights for the game's height-field collision.
+    terrain = next(n for n in header["nodes"] if n["name"] == "terrain")
+    assert terrain["extras"]["grid_n"] ** 2 == len(terrain["extras"]["heights"])
+    # Every tile also has a one-mesh far version.
+    assert meta["tiles"][0].get("far") is True
+    far = (tmp_path / f"{meta['tiles'][0]['name']}_far.glb").read_bytes()
+    far_header = json.loads(far[20 : 20 + int.from_bytes(far[12:16], "little")])
+    assert [n["name"] for n in far_header["nodes"] if "mesh" in n] == ["far"]
     assert "OpenStreetMap" in meta["attribution"]
     assert meta["spawns"] and "yaw_deg" in meta["spawns"][0]

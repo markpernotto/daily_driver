@@ -60,6 +60,12 @@ static func exclude_from(camera: Camera3D) -> void:
 
 
 func _process(_delta: float) -> void:
+	var t_cost := Time.get_ticks_usec()
+	_process_body(_delta)
+	FrameCost.add("minimap", t_cost)
+
+
+func _process_body(_delta: float) -> void:
 	if target == null:
 		return
 	var forward := -target.global_transform.basis.z

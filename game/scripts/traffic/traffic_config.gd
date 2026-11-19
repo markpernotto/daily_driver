@@ -113,7 +113,7 @@ extends Resource
 ## Careful drivers: speed factor range and headway.
 @export var careful_speed_factor: Vector2 = Vector2(0.95, 1.0)
 ## Miles per hour over the limit each driver habitually keeps (drawn per car in this
-## range). Oregon drivers commonly run up to 10 over (Mark, 2026-11-18).
+## range). Oregon drivers commonly run up to 10 over (local knowledge, 2026-11-18).
 @export var careful_over_mph: Vector2 = Vector2(0.0, 8.0)
 @export var erratic_over_mph: Vector2 = Vector2(5.0, 15.0)
 ## Erratic drivers: faster, closer, and these habits.

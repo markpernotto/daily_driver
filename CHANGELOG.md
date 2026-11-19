@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-11-18: one city per headset build, streaming rework
+
+- `quest.sh build <city>` (or `quest.sh <city>`) puts one city in the headset app; the
+  Manhattan install is 380 MB (both cities were 754 MB, before that 1.1 GB).
+- Map tiles: layers merged with colours per vertex (17 meshes a tile to 7), collision baked
+  at import, terrain heights carried in the tile for a height field built off the main
+  thread, a one-mesh far version of every tile. The game keeps a full-detail ring around
+  the car and where it is heading, far tiles beyond, instancing on a worker thread, one
+  layer added per frame, recently left tiles cached.
+- Traffic lights: four batched draws for all of them (were six per light head), built a
+  few per frame.
+- Headset, Manhattan at 100 mph (debug glide): 71 fps, about 6 frames a minute over 50 ms
+  (55 to 67 ms), 115 draws, 330 MB. Before: 41 to 59 fps, 18 to 22 stalls a minute up to
+  108 ms, 500 to 1180 draws, 500 MB. Standing with 24 traffic cars: 72 fps (was 67 with
+  none).
+- Known: adding a tile's terrain body costs the headset 11 to 13 ms (any shape type), and
+  physics runs 7 ms a frame at rest; the remaining stalls are there.
+- Tools: `tools/stream_bench.gd`, `FrameCost` per-system timings, debug glide keys.
+
+## 2026-11-18: Ready to go public
+
+- MIT licence (`LICENSE`, © Facet Build, LLC); README says what it covers and that built
+  map tiles stay under OpenStreetMap's licence.
+- The relay reads an optional, gitignored `relay/config.local.toml` over `config.toml`;
+  the headset's home Wi-Fi address moved there and `manual_peers` is empty in the repo.
+- Notes reworded so they name no one; the roadmap says "highway regions" for the
+  long-distance mode, which will live in its own private repo on top of this one.
+
 ## 2026-11-18: Manhattan grey view in the headset fixed
 
 - Manhattan showed for a second in the headset, then each eye went to one blurred grey.
@@ -72,7 +100,7 @@
 - Traffic recorded as Phase 7 design in the spec (path followers on the road graph, same rules
   module as the player).
 
-- 2026-11-01, wheel found: `relay --list` showed no joysticks in Mark's terminal and in the
+- 2026-11-01, wheel found: `relay --list` showed no joysticks in the developer's terminal and in the
   sandbox although macOS had both devices matched as HID joysticks. Cause: SDL 2.32's MFI
   backend (GameController framework) returns nothing on macOS 27 and shadows the IOKit
   backend. `joysticks.init()` now sets SDL_JOYSTICK_MFI=0; both devices list and stream.
@@ -87,7 +115,7 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
 
 ## First drive feedback (2026-11-02, between Phase 2 and 3)
 
-- Mark's first wheel session: the car sat in neutral (automatic mode needs the shifter in a
+- First wheel session: the car sat in neutral (automatic mode needs the shifter in a
   gear), Esc and R were dead while the wheel was connected, and leaving a road ribbon meant
   falling forever because flat builds had no ground.
 - `play.sh` starts the relay, launches the game and stops the relay when the window closes.
@@ -148,7 +176,7 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
 - Bend: 38,397 buildings, about 211k trees, 2652 tiles, 314 MB of glb. Shreveport:
   56,129 buildings, 54k trees, 564 MB. Build 24 s, Godot import 38 s. Quest will need
   tree LOD or culling; noted for Phase 4.
-- Sedan: eye 0.25 m closer to the windshield and hood 5 cm lower (Mark: "front a little
+- Sedan: eye 0.25 m closer to the windshield and hood 5 cm lower (playtest: "front a little
   long for comfort").
 
 ## Third drive feedback and Phase 6 start (2026-11-02)
@@ -159,10 +187,10 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   street trees every 24 m on both sides of residential, tertiary and unclassified streets,
   2 m clear of footprints. Bend has about 470k trees now (418 MB of tiles).
 - Spoken directions through the OS text-to-speech (`VoiceGuide`), each maneuver at 250 m
-  and 60 m, plus arrivals, new destinations and rules toasts. Mark may record his own
-  clips later; phrases are fixed strings for that reason.
-- "Stuck?" hint after 2 s of throttle with no motion; the scene-change errors from Mark's
-  log silenced.
+  and 60 m, plus arrivals, new destinations and rules toasts. The developer may record
+  their own clips later; phrases are fixed strings for that reason.
+- "Stuck?" hint after 2 s of throttle with no motion; the scene-change errors from the
+  playtest log silenced.
 - Car trim from the seat: sloping hood, fenders, mirrors, dash, A-pillars, tinted
   windshield and a steering wheel that turns with the real one (`CarSpec.hood_drop_m`).
 - README rewritten for someone who wants to drive it, not build it.
@@ -187,7 +215,7 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   Street. Bend has 79 signals, Shreveport 651.
 - Pause menu N (or N while driving) asks for a street name with live matches; Enter on an
   empty field picks a random destination.
-- From the seat only the hood is drawn now, one piece, full width (Mark: pillars, wheel
+- From the seat only the hood is drawn now, one piece, full width (playtest: pillars, wheel
   and dash were distracting and the fenders made the front look segmented).
 
 ## Hanging signals, building colors, truck seats (2026-11-02)
@@ -238,13 +266,13 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   (OR_Western_D23, 2026 edition, 0.5 m, 434 GeoTIFF tiles of 750 m, 2.4 GB) covers the
   whole bbox. The pipeline now pages the product listing, downloads in parallel, strips
   the compound CRS, and mosaics at `terrain.mosaic_res_m` (Bend 2.5 m) with averaging.
-  Bend's mesh spacing is 5 m (20k triangles per tile of terrain). Mark's cap: keep the
+  Bend's mesh spacing is 5 m (20k triangles per tile of terrain). The cap: keep the
   map under 10 GB. `--spacing 10` builds a lighter set for the Quest.
 
 ## Bridges and underpasses (2026-11-03)
 
-- Mark: "it doesn't look that much different ... I haven't tried going under a bridge yet".
-  Checked before he did: `uv run pipeline --city bend clearance` (new) found 52 road
+- Playtest: "it doesn't look that much different ... I haven't tried going under a bridge yet".
+  Checked before the next drive: `uv run pipeline --city bend clearance` (new) found 52 road
   crossings under bridges and 10 with under 1.3 m of headroom, Franklin under the Parkway
   at zero. Three causes: bare-earth lidar fills the void under a deck at ground level, so
   the lower road rode over the fill; some OSM bridge ways stop short of the abutments, so
@@ -275,7 +303,7 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
 
 ## New cities: Manhattan and Milton Keynes; left-hand traffic (2026-11-14)
 
-- Mark now makes every commit himself; Claude names commit points.
+- The developer now makes every commit; Claude names commit points.
 - Manhattan (`cities/manhattan.yaml`, Battery to 125th St, NYC 25 mph default). The whole
   bbox timed every Overpass mirror out, so `fetch_elements` now splits a failing box into
   quadrants (twice at most) and merges elements by id; mirrors get a second round after
@@ -346,7 +374,7 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   in the boot scene, before the drive scene's rig exists, so `attach` now applies the
   refresh rate at once when the runtime already lists rates. Object picking is off (stereo
   cannot use it) and a stale hand-tracking setting is gone.
-- Mark's first look: too much car and wheel in view, the corner map hidden and tiny, and
+- First look: too much car and wheel in view, the corner map hidden and tiny, and
   no speed limit signs on the roads. So: the cockpit wheel is a switch
   (`XrConfig.show_steering_wheel`, off in the headset where the real wheel is in hand, on
   for the flat screen); the corner map is 400 px on the dash (`minimap_px`); the dash
@@ -356,8 +384,8 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   side per `side_sign()`, facing the traffic they apply to, spawned within 450 m of the
   car. Bend: 7,381 placements. Service roads and alleys get none.
 - Second day (2026-11-16), the blank view: with the wheel on and everything plugged in,
-  Mark saw the street for two seconds and then each eye filled with one flat colour
-  (sky-blue at half brightness, grey or near-black as he turned his head). Screenshots
+  The street showed for two seconds and then each eye filled with one flat colour
+  (sky-blue at half brightness, grey or near-black as the head turned). Screenshots
   over the cable (`adb shell screencap`, both eyes in one image) and a new status line in
   the log (car position, upright, speed, head-to-eye offset, input source) showed the car
   parked upright with the head exactly at the eye, and the same scene rendering fine on
@@ -372,15 +400,15 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   an unplugged shifter reads as released. A restarted relay starts its packet count
   over and was refused until it caught up (half an hour); the client accepts any count
   while it is not connected. The headset sometimes misses the relay's broadcast beacon
-  on Wi-Fi, so `relay/config.toml` `manual_peers` carries its address (192.168.1.32)
+  on Wi-Fi, so `manual_peers` in the relay config carries its address
   and the relay unicasts regardless. The HUD notice reads plain words.
-- Sedan cockpit: Mark sees too much car. The eye is 1.2 m up and 0.25 m further back,
+- Sedan cockpit: too much car in view. The eye is 1.2 m up and 0.25 m further back,
   the hood line 0.65 m with a 0.35 m drop to the nose, and the doors and sills stop at
   a new CarSpec `sill_height_m` (0.45) with the cabin box reaching down to meet them, so
   the slab under the eye is gone and the hood edge sits about 21 degrees below the
   horizon instead of 13. All data in `sedan.tres`; the trucks are untouched.
 - Bench testing with the headset on the desk, learned the hard way: an install needs
-  about 2 GB free (uninstall the app first; Mark's games fill the 103 GB), a system dialog
+  about 2 GB free (uninstall the app first; other games can fill the 103 GB), a system dialog
   in the headset blocks every launch (`Launch is blocked because: a Reprojected OS dialog
   is currently showing`; Enter and Back over adb dismissed it), `quest.sh awake` keeps it
   rendering, and `adb shell screencap -p` is the ground truth for what the eyes get.
@@ -390,10 +418,10 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   average 74.3 fps at the 80 Hz target, lowest 59.7 during the first load, one sample of
   94 under 72, no script errors, no relay packets dropped. Log in
   `game/export/quest_logs/2026-11-16_11-30-23.log`. The Phase 4 frame-rate bar is met;
-  Mark's own 15 minute drive with the real wheel is the demo.
-- Mark's first real drive (2026-11-16, 5 minutes, 48 mph down Bond Street): the view
+  A 15 minute drive with the real wheel is the demo.
+- First real drive (2026-11-16, 5 minutes, 48 mph down Bond Street): the view
   still froze and blanked for a moment now and then, the ride bounced like a trail, the
-  other cars crawled 20 under and sat in a roundabout, and he could not find himself on
+  other cars crawled 20 under and sat in a roundabout, and the driver could not find the car on
   the corner map or change city or place from the headset. The drive record showed the
   freezes: five 10 s samples spanned 10.3 to 10.4 s of wall time, each at speed crossing
   into new tiles. Every tile was loaded and had its collision built on the main thread in
@@ -411,7 +439,7 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   ms` with the status line, and the 10 s fps line and the `xr_fps` record carry the count
   and the longest. `quest.sh fps` sums them.
 - 72 Hz: at the 80 Hz target the headset averaged 74 fps, so about one frame in twelve was
-  reprojected, a steady judder. Mark asked for 72 (the Quest 3 offers 72, 80, 90, 120); a
+  reprojected, a steady judder. Playtesting chose 72 (the Quest 3 offers 72, 80, 90, 120); a
   solid 72 beats a stuttering 80. `target_refresh_rate` is 72.
 - Traffic: a headless run of 24 cars on the default preset had them stopped 38 to 50 % of
   the time, at half the limit on average, hundreds of car-seconds stuck with nothing
@@ -471,16 +499,16 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   launch is `blocked ... Reprojected OS dialog`; `adb shell wm dismiss-keyguard` clears it
   when no PIN is set. Never answer a headset dialog with Enter over adb without a
   screenshot first: one of them was the shutdown confirmation.
-- Known map defect found by Mark's drive (2026-11-16): Neff Road near the east edge of the
+- Known map defect found by a test drive (2026-11-16): Neff Road near the east edge of the
   Bend map (x 7770 to 7790, z -1017) drops 22 m in 20 m, a cliff in the road profile. The
   ground east of there sits at the base elevation, so the lidar coverage most likely ends
   inside the bbox and the height field falls to fill there. The car flips on it and the
   stuck reset puts it back on the same road; the pause menu's "start somewhere else" is
   the way out. Pipeline: mask nodata at the DEM edge and clip roads to covered ground.
-- Mark's second headset session (2026-11-16, afternoon): the menu works from the wheel;
+- Second headset session (2026-11-16, afternoon): the menu works from the wheel;
   no reverse without the shifter; dropped on the centreline on every placement; Country
   Club Drive between Murphy and Knott bumpy; no stop signs or railway tracks drawn; and
-  he would like to hear when he gets it right, not only when he gets it wrong.
+  a driver should hear when they get it right, not only when they get it wrong.
 - Lane placement: every way the car is put on a road (spawn, start somewhere else,
   back on the road, lesson start, the map picker) goes through
   `TileWorld.lane_transform`: a quarter of the road's width toward the kerb on the side
@@ -517,19 +545,19 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   numbers parse as floats in Godot, so `Array.find(int)` on a node list never matches;
   compare by value (the traffic manager's old lookup had the same flaw).
 - A stall count no longer includes gaps over ten seconds (the headset asleep).
-- Stop-sign tickets on the through road (Mark, 2026-11-16 evening): passing Mill View
+- Stop-sign tickets on the through road (playtest, 2026-11-16 evening): passing Mill View
   Way on Bond Street, and circling the Industrial Way roundabout past the Mill View exit,
-  ticketed him for Mill View Way's stop sign, which faces Mill View traffic. The nearest
+  issued a ticket for Mill View Way's stop sign, which faces Mill View traffic. The nearest
   road flickers onto the side street for a tick or two at its junction, and the stop
   watch armed on it. Stops, yields and signals now count only once the car has been on
   that road for `stop_arm_after_s` (0.5 s) heading within `stop_align_deg` (45) of its
   line. `tests/rules_test.gd` run 4 drives a through road past a side street's directed
   stop sign, hugging the corner so the nearest road does flicker onto the side street
   (18 frames), and checks that its stop watch never arms and no ticket follows. On a
-  straight pass the old code did not arm either; Mark's tickets came at a roundabout
-  exit and a junction he took wide, where the flicker lasts longer, so the gate is the
+  straight pass the old code did not arm either; the playtest tickets came at a roundabout
+  exit and a junction taken wide, where the flicker lasts longer, so the gate is the
   fix and the test is the guard rather than a reproduction.
-- Cross streets ahead (Mark, 2026-11-16: "what road is coming up, if I want to turn on
+- Cross streets ahead (playtest, 2026-11-16: "what road is coming up, if I want to turn on
   it or not"): `CrossStreets` (`scripts/world/cross_streets.gd`) walks the road graph
   from the car's segment in its direction of travel, following the same edge through
   interior nodes and the same name through junctions, and lists the next three named
@@ -542,7 +570,7 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   `nearest_edge` hits now carry `index` and `segment`. `tests/cross_streets_test.gd
   -- --city bend` checks southbound Wall Street from Greenwood: Oregon (both), Minnesota
   (left only in OSM), Franklin (both, light), nothing facing the wrong way on the one-way.
-- Dash readability (Mark, same evening): the small numbers bottom right were 14 px and
+- Dash readability (playtest, same evening): the small numbers bottom right were 14 px and
   grey, unreadable from the seat ("I think it says I'm driving a Sedan"). On the dash they
   are `XrConfig.small_font_px` (22) with a black outline and no keyboard hints; they say
   vehicle, gear, rpm, traffic preset, steer, throttle, brake, clutch and the input
@@ -554,9 +582,9 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
 - Docs pass (2026-11-16, end of day): `docs/setup-quest.md` gained the everyday wiring-in
   routine (relay hot-plug means no order to follow, no cable needed to drive), `mirror`
   and `shot` in the command table, the real package name, and a note that a flat-screen
-  Windows build is now wanted (Mark); README, spec and CLAUDE.md say the same. PC VR
+  Windows build is now wanted; README, spec and CLAUDE.md say the same. PC VR
   streaming stays out.
-- Mark's 18 minute drive (2026-11-17): 72 fps until traffic went to heavy, then 27 to
+- An 18 minute test drive (2026-11-17): 72 fps until traffic went to heavy, then 27 to
   45 fps with about 1,200 stalls, ending in a flat navy view in both eyes while parked.
   The headset trace showed the GPU at 10 ms a frame and the main thread at 33 ms: 45 cars
   re-planning at 90 Hz. The navy was a traffic car's paint; one sat inside the player's
@@ -570,7 +598,7 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   prints the minute table, traffic changes, bumpiest roads and infractions by road.
 - Bench lesson: a headset woken on the desk loses tracking and shows "Finding position
   in room", which swallows adb key events until someone wears it.
-- Mark's drive of 2026-11-17 afternoon: 70 to 72 fps for 15 minutes with normal traffic
+- Test drive of 2026-11-17 afternoon: 70 to 72 fps for 15 minutes with normal traffic
   (24 cars, 1.5 ms of traffic a frame), no thinning needed. Follow-ups from it:
   - Top speed was about 74 mph whatever the car: Godot's default linear damping (0.1 a
     second) acted as a wall of air. Damping is off; `CarSpec` has `drag_area_m2`,
@@ -607,7 +635,7 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   - Traffic presets can pack their cars into a smaller area: heavy is 45 cars within
     260 m, and a new rush hour preset is 70 within 220 m (the frame rate guard still
     thins it on the headset).
-- 2026-11-18, after Mark's rush hour drive (64 to 69 fps, three hard knocks):
+- 2026-11-18, after a rush hour test drive (64 to 69 fps, three hard knocks):
   - Road paint follows the real lanes. Where OSM has no `lanes` tag the pipeline counted
     lanes from the full road width, so bike lanes and parking became extra driving lanes
     (a 13 m street with bike lanes was painted as four lanes). Lanes now come from
@@ -626,11 +654,11 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   - Headset frame rate guard: `throttle_below_fps_xr` (69) thins traffic in the headset;
     the 60 fps threshold never fired at 64 to 69.
   - The car body's collisions are logged as `hit` events (traffic car, curbs, buildings,
-    trunks...) and listed by the report. The three hard knocks in Mark's drive had no
+    trunks...) and listed by the report. The three hard knocks in that drive had no
     kerb, building or tree within 6 m, so they were most likely other cars.
   - New `tools/road_shot.gd` (needs a window) saves a driver's-eye and a top-down picture
     of a street or spot, to check paint and roundabouts by eye.
-- 2026-11-18, traffic courtesy and Mark's notes:
+- 2026-11-18, traffic courtesy and playtest notes:
   - Other cars give way (`TrafficManager._must_give_way`, numbers under "Giving way" in
     `traffic.tres`): after a stop or yield sign a car waits until cross traffic without
     one, the player included, is more than 5 s away; a car turning across oncoming
@@ -640,8 +668,8 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
     mapped on the side street a few metres before the junction, so signs are tied to the
     first junction within 30 m (`_link_controls`). Junction claims now cover every
     junction of two or more ways (T junctions had none). `tests/give_way_test.gd`.
-  - Drivers keep a habit over the limit: careful 0 to 8 mph, erratic 5 to 15 (Mark:
-    Oregon drivers commonly run up to 10 over). Measured: half the samples over the
+  - Drivers keep a habit over the limit: careful 0 to 8 mph, erratic 5 to 15 (local
+    knowledge: Oregon drivers commonly run up to 10 over). Measured: half the samples over the
     limit, 151 of 2932 more than 5 mph over.
   - Signal poles stood in the lanes of the wider road at junctions of a narrow and a
     wide street (Greenwood Avenue at 3rd Street): they are now set past the widest
@@ -665,7 +693,7 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
   The headset once refused to launch the app after an install killed it mid-run
   (system log: "Interstitial session (APP_RESUME) took more than 15 s", no process
   started); force-stop before installing, and `am start` after, cleared it.
-- 2026-11-18, after Mark's test drive (bridge ramps threw the car in the air):
+- 2026-11-18, after a test drive (bridge ramps threw the car in the air):
   - Underpass dips are vertical curves: a 600 m radius at the bottom
     (`underpass_bottom_radius_m`) and top edges rounded by a lower-only moving average
     (`underpass_round_m`), never shallower than the plain dig. In a cutting the ground's
@@ -683,7 +711,7 @@ Hardware findings so far are recorded in `CLAUDE.md` and `docs/spec.md`.
     `markings.unmarked_classes: []`) and shipped in the headset build with Bend.
   - Known: an 11 cm step where a cross-sloped road meets a junction patch (Franklin
     Avenue at x 756); not fixed yet.
-- Still open for Phase 4: Mark's 15 minute drive, railway crossings (railways are not
-  fetched yet; see the Cannonball notes), the hood and dash against his seat, and
+- Still open for Phase 4: the 15 minute drive, railway crossings (railways are not
+  fetched yet), the hood and dash against a real seat, and
   the main menu in the headset (the drive starts straight into the selected city, so the
   pause menu covers city, vehicle and place).

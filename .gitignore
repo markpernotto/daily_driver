@@ -24,6 +24,9 @@ game/addons/godotopenxrvendors/
 # The Mac's calibrated wheel profile, copied in by game/tools/quest.sh for the Quest build
 game/input_profile.json
 
+# This machine's relay settings (headset address), overlaid on relay/config.toml
+relay/config.local.toml
+
 # OS / editor
 .DS_Store
 .idea/

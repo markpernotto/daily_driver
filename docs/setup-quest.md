@@ -16,7 +16,7 @@ Everything happens on the Mac. No Windows, no PC VR.
   the USB debugging prompt in the headset. For wireless deploys: `adb tcpip 5555` then
   `adb connect <quest-ip>:5555`.
 
-Already done on Mark's Mac on 2026-11-01: SDK packages, editor settings paths, export templates
+Already done on the development Mac on 2026-11-01: SDK packages, editor settings paths, export templates
 4.7.2, and the Gradle build template under `game/android/build` (`.build_version` 4.7.2.stable).
 
 ## 3. Godot OpenXR Vendors plugin (Meta)
@@ -122,7 +122,7 @@ When something looks wrong in the headset:
 - Bench testing with the headset on the desk: `quest.sh awake` keeps it rendering; the
   app launches on its own once any dialog is gone.
 
-## 7. Windows build (planned, Mark 2026-11-16)
+## 7. Windows build (planned, 2026-11-16)
 A flat-screen Windows export is wanted so the sim runs on a PC without the Mac. Not
 started. Godot's Windows export templates and a `Windows Desktop` preset do the build;
 the game would read the wheel directly through Godot's joypad API as the Mac build does,

@@ -18,3 +18,9 @@ extends Resource
 @export var head_height_m: float = 5.0
 ## Far-side head: this far past the node along the approach, right of the lane.
 @export var far_side_extra_m: float = 2.0
+## Signals added per frame as the car moves (spread out so a dense block costs no stall).
+@export var builds_per_frame: int = 4
+## Poles closer than this get a collision body (farther ones are only drawn).
+@export var solid_radius_m: float = 200.0
+## Lamp colours are checked this often (every frame cost 2 ms on the headset in Manhattan).
+@export var lamp_update_s: float = 0.1

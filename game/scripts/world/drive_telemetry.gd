@@ -72,6 +72,12 @@ func _on_hit(body: Node) -> void:
 
 
 func _process(delta: float) -> void:
+	var t_cost := Time.get_ticks_usec()
+	_process_body(delta)
+	FrameCost.add("telemetry", t_cost)
+
+
+func _process_body(delta: float) -> void:
 	_frames += 1
 	_timer += delta
 	var now := Time.get_ticks_msec()
@@ -160,6 +166,7 @@ func _sample() -> void:
 		"traffic_ms": snappedf(traffic_ms, 0.01), "traffic_cars": cars,
 		"traffic": traffic.describe() if traffic != null else "",
 		"tiles": world._loaded.size() if world != null else 0,
+		"far_tiles": world._far.size() if world != null else 0,
 		"shapes_queued": world._shape_queue.size() if world != null else 0,
 		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
 		"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
@@ -178,9 +185,9 @@ func _sample() -> void:
 		ev["where"] = rig.describe()
 	if log != null:
 		log.write(ev)
-	print("perf: %.1f fps %.1f ms (process %.1f, physics %.1f, traffic %.2f ms for %d cars), %d stalls (longest %d ms), ride %.2f rms / %.1f max%s, %d tiles %d nodes %d draws %.0f MB | %s %d mph" % [
+	print("perf: %.1f fps %.1f ms (process %.1f, physics %.1f, traffic %.2f ms for %d cars), %d stalls (longest %d ms), ride %.2f rms / %.1f max%s, %d+%d tiles %d nodes %d draws %.0f MB | %s %d mph" % [
 		fps, ms, ev["process_ms"], ev["physics_ms"], traffic_ms, cars, _stalls, _longest_stall_msec, rms, _ride_max,
-		" on " + ride_road if ride_road != "" else "", ev["tiles"], ev["nodes"], ev["draw_calls"], ev["mem_mb"],
+		" on " + ride_road if ride_road != "" else "", ev["tiles"], ev["far_tiles"], ev["nodes"], ev["draw_calls"], ev["mem_mb"],
 		ev["road"] if ev["road"] != "" else "off road", ev["speed_mph"]])
 	sampled.emit(fps)
 	_frames = 0

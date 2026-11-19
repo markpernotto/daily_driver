@@ -108,7 +108,8 @@ and assessments with a score card.
 
 The Quest 3 build drives Bend in the headset at 72 Hz with the HUD on the dash and the
 pause menu on the wheel's buttons. Next, in order: a manual transmission mode with clutch, a
-flat-screen Windows build, the Cannonball road-trip mode, and scripted hazard scenarios. The full plan and the acceptance test for each phase are in
+flat-screen Windows build, highway regions for long-distance driving, and scripted hazard
+scenarios. The full plan and the acceptance test for each phase are in
 `docs/spec.md`; the history is in `CHANGELOG.md`.
 
 ## Parts
@@ -159,6 +160,11 @@ least 4.6 m of headroom, and `uv run pipeline --city bend clearance` lists them 
 Headless checks live in `game/tests/` and run with
 `/Applications/Godot.app/Contents/MacOS/Godot --headless --path game -s tests/<name>.gd`.
 Project conventions for contributors and for Claude are in `CLAUDE.md`.
+
+## Licence
+
+Code is MIT © Facet Build, LLC (see `LICENSE`). Map tiles you build with the pipeline
+are derived from OpenStreetMap and fall under its licence below.
 
 ## Attribution
 

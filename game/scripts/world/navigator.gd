@@ -183,6 +183,12 @@ func _build_maneuvers() -> void:
 
 
 func _process(delta: float) -> void:
+	var t_cost := Time.get_ticks_usec()
+	_process_body(delta)
+	FrameCost.add("navigator", t_cost)
+
+
+func _process_body(delta: float) -> void:
 	if car == null or _route_pts.is_empty():
 		return
 	_timer -= delta

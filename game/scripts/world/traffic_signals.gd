@@ -15,8 +15,6 @@ var car: Node3D
 ## node id → {pos: Vector3, approaches: Array[{edge, dir, heading, phase, width}], axes: int, offset: float}
 var signals: Dictionary = {}
 var _edges: Array = []
-var _heads: Dictionary = {}  # node id → Array of {node: Node3D, lamps: Array[MeshInstance3D], phase}
-var _mats: Dictionary = {}
 var _cull_timer := 0.0
 
 
@@ -150,56 +148,154 @@ func phase_for(nid: int, ei: int, dir: int) -> int:
 
 
 # ---------------------------------------------------------------- visuals
+# Every pole, arm, head box and lamp near the car is one instance in one of four
+# MultiMeshes: four draw calls for all the lights in view. One mesh per piece was six
+# draws a head, 834 in Manhattan, most of the headset's frame. Lamps are coloured per
+# instance (lit bright, unlit dark) and only rewritten when a signal changes state.
+# Poles within `solid_radius_m` also get a collision body (the telemetry names it).
+
+var _pieces: Dictionary = {}       # "pole" | "arm" | "box" | "lamp" → MultiMeshInstance3D
+var _near: Dictionary = {}         # node id → Array of head dicts {pole, arm, box, lamps, phase}
+var _build_queue: Array[int] = []  # node ids waiting to be added, nearest first
+var _dirty := false                # instance buffers need rewriting
+var _lamp_timer := 0.0
+var _lamp_index: Array = []        # [node id, head index, lamp 0..2] per lamp instance
+var _lamp_state: PackedInt32Array = []
+var _bodies: Dictionary = {}       # node id → Array of StaticBody3D
+var _cells: Dictionary = {}        # "cx_cz" → Array of node ids (spatial buckets)
+const CELL_M := 250.0
+const LAMP_COLORS := [Color(1, 0.1, 0.05), Color(1, 0.75, 0.1), Color(0.1, 1, 0.3)]
+
 
 func _make_materials() -> void:
-	for name in ["red", "yellow", "green"]:
-		var on := StandardMaterial3D.new()
-		var off := StandardMaterial3D.new()
-		var col: Color = {"red": Color(1, 0.1, 0.05), "yellow": Color(1, 0.75, 0.1), "green": Color(0.1, 1, 0.3)}[name]
-		on.albedo_color = col
-		on.emission_enabled = true
-		on.emission = col
-		on.emission_energy_multiplier = 2.5
-		off.albedo_color = col.darkened(0.75)
-		_mats[name + "_on"] = on
-		_mats[name + "_off"] = off
 	var dark := StandardMaterial3D.new()
 	dark.albedo_color = Color(0.15, 0.15, 0.15)
-	_mats["box"] = dark
+	var lamp := StandardMaterial3D.new()
+	lamp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lamp.vertex_color_use_as_albedo = true
+	var pole := CylinderMesh.new()
+	pole.top_radius = 0.1
+	pole.bottom_radius = 0.14
+	pole.height = 1.0
+	pole.radial_segments = 8
+	pole.rings = 1
+	var arm := CylinderMesh.new()
+	arm.top_radius = 0.07
+	arm.bottom_radius = 0.07
+	arm.height = 1.0
+	arm.radial_segments = 6
+	arm.rings = 1
+	var box := BoxMesh.new()
+	box.size = Vector3(0.4, 1.1, 0.3)
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.14
+	sphere.height = 0.28
+	sphere.radial_segments = 8
+	sphere.rings = 4
+	for name: String in ["pole", "arm", "box", "lamp"]:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = name == "lamp"
+		mm.mesh = {"pole": pole, "arm": arm, "box": box, "lamp": sphere}[name]
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = name
+		mmi.multimesh = mm
+		mmi.material_override = lamp if name == "lamp" else dark
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+		_pieces[name] = mmi
+	for nid: int in signals:
+		var pos: Vector3 = signals[nid]["pos"]
+		var key := "%d_%d" % [floori(pos.x / CELL_M), floori(pos.z / CELL_M)]
+		if not _cells.has(key):
+			_cells[key] = []
+		(_cells[key] as Array).append(nid)
 
 
 func _process(delta: float) -> void:
+	var t_cost := Time.get_ticks_usec()
+	_process_body(delta)
+	FrameCost.add("signals", t_cost)
+
+
+func _process_body(delta: float) -> void:
 	if car == null:
 		return
 	_cull_timer -= delta
 	if _cull_timer <= 0.0:
 		_cull_timer = 1.0
 		_spawn_near()
-	var now := Time.get_ticks_msec() / 1000.0
-	for nid in _heads:
-		for h: Dictionary in _heads[nid]:
-			var st := state(nid, h["phase"], now)
-			var lamps: Array = h["lamps"]
-			lamps[0].material_override = _mats["red_on" if st == RED else "red_off"]
-			lamps[1].material_override = _mats["yellow_on" if st == YELLOW else "yellow_off"]
-			lamps[2].material_override = _mats["green_on" if st == GREEN else "green_off"]
+	# A few signals built per frame, so a dense block never lands in one frame.
+	var built := 0
+	while not _build_queue.is_empty() and built < config.builds_per_frame:
+		var nid: int = _build_queue.pop_front()
+		if not _near.has(nid) and signals.has(nid):
+			_near[nid] = _build_heads(nid)
+			_dirty = true
+			built += 1
+	_lamp_timer -= delta
+	if _dirty:
+		_dirty = false
+		_rebuild_instances()
+		_lamp_timer = 0.0
+	if _lamp_timer <= 0.0:
+		_lamp_timer = config.lamp_update_s
+		_update_lamps()
 
 
+## Which signals should be up: queues new ones (nearest first), drops far ones, and keeps
+## collision on the poles close to the car. Looks only at the buckets around the car.
 func _spawn_near() -> void:
 	var p := car.global_position
-	for nid in signals:
-		var d: float = p.distance_to(signals[nid]["pos"])
-		if d < config.spawn_radius_m and not _heads.has(nid):
-			_build_heads(nid)
-		elif d > config.spawn_radius_m * 1.3 and _heads.has(nid):
-			for h: Dictionary in _heads[nid]:
-				(h["node"] as Node3D).queue_free()
-			_heads.erase(nid)
+	var r := config.spawn_radius_m
+	var reach := ceili(r * 1.3 / CELL_M)
+	var cx := floori(p.x / CELL_M)
+	var cz := floori(p.z / CELL_M)
+	var want: Array = []
+	var seen: Dictionary = {}
+	for dx in range(-reach, reach + 1):
+		for dz in range(-reach, reach + 1):
+			for nid: int in _cells.get("%d_%d" % [cx + dx, cz + dz], []):
+				var d: float = p.distance_to(signals[nid]["pos"])
+				seen[nid] = d
+				if d < r and not _near.has(nid) and not _build_queue.has(nid):
+					want.append([d, nid])
+	want.sort()
+	for w: Array in want:
+		_build_queue.append(w[1])
+	for nid: int in _near.keys():
+		if float(seen.get(nid, INF)) > r * 1.3:
+			_near.erase(nid)
+			_dirty = true
+	for nid: int in _bodies.keys():
+		if float(seen.get(nid, INF)) > config.solid_radius_m * 1.3 or not _near.has(nid):
+			for b: StaticBody3D in _bodies[nid]:
+				b.queue_free()
+			_bodies.erase(nid)
+	for nid: int in _near:
+		if not _bodies.has(nid) and float(seen.get(nid, INF)) < config.solid_radius_m:
+			var list: Array = []
+			for h: Dictionary in _near[nid]:
+				var body := StaticBody3D.new()
+				body.name = "signal pole"
+				var shape := CollisionShape3D.new()
+				var cyl := CylinderShape3D.new()
+				cyl.radius = 0.14
+				cyl.height = config.head_height_m + 1.0
+				shape.shape = cyl
+				body.add_child(shape)
+				add_child(body)
+				body.global_transform = Transform3D(Basis(), (h["pole"] as Transform3D).origin)
+				list.append(body)
+			_bodies[nid] = list
 
 
-func _build_heads(nid: int) -> void:
+## The heads of one signal as transforms (no nodes): pole on the far kerb corner, arm out
+## over the approach lanes, head hanging over the middle of the lanes it faces.
+func _build_heads(nid: int) -> Array:
 	var sig: Dictionary = signals[nid]
 	var heads := []
+	var h := config.head_height_m
 	for a: Dictionary in sig["approaches"]:
 		var from: Vector3 = a["from"]
 		var dir: Vector3 = sig["pos"] - from
@@ -212,8 +308,6 @@ func _build_heads(nid: int) -> void:
 		var right := Vector3(-dir.z, 0.0, dir.x) * world.side_sign()
 		var half: float = a["width"] * 0.5
 		var oneway := int(_edges[a["edge"]].get("oneway", 0)) != 0
-		# Mast arm: pole on the far-right corner, arm out over the approach lanes, head
-		# hanging over the middle of the lanes coming toward the signal.
 		var lane_mid := 0.0 if oneway else half * 0.5
 		# Past the junction by the widest road crossing this approach, not by the
 		# approach's own width: a narrow street's pole stood in the lanes of the wide road
@@ -225,62 +319,65 @@ func _build_heads(nid: int) -> void:
 			if od.length_squared() > 0.01 and absf(od.normalized().dot(dir)) < 0.7:
 				cross_half = maxf(cross_half, float(o["width"]) * 0.5)
 		var base: Vector3 = sig["pos"] + dir * (cross_half + config.far_side_extra_m) + right * (half + 1.0)
-		var root := Node3D.new()
-		add_child(root)
-		root.global_position = Vector3(base.x, sig["pos"].y, base.z)
-		var pole := MeshInstance3D.new()
-		var pm := CylinderMesh.new()
-		pm.top_radius = 0.1
-		pm.bottom_radius = 0.14
-		pm.height = config.head_height_m + 1.0
-		pole.mesh = pm
-		pole.material_override = _mats["box"]
-		pole.position = Vector3(0, (config.head_height_m + 1.0) * 0.5, 0)
-		root.add_child(pole)
-		# Solid, like a real pole (the telemetry names it in `hit` events).
-		var body := StaticBody3D.new()
-		body.name = "signal pole"
-		var shape := CollisionShape3D.new()
-		var cyl := CylinderShape3D.new()
-		cyl.radius = 0.14
-		cyl.height = config.head_height_m + 1.0
-		shape.shape = cyl
-		body.add_child(shape)
-		body.position = pole.position
-		root.add_child(body)
+		base.y = sig["pos"].y
 		var arm_len := (half + 1.0) - lane_mid
-		var arm := MeshInstance3D.new()
-		var am := CylinderMesh.new()
-		am.top_radius = 0.07
-		am.bottom_radius = 0.07
-		am.height = arm_len
-		arm.mesh = am
-		arm.material_override = _mats["box"]
-		var arm_mid := -right * (arm_len * 0.5)
-		arm.position = Vector3(arm_mid.x, config.head_height_m + 0.9, arm_mid.z)
-		arm.look_at_from_position(arm.position, arm.position + right, Vector3.UP)
-		arm.rotate_object_local(Vector3.RIGHT, PI / 2)  # cylinder axis (Y) along the arm
-		root.add_child(arm)
-		var head := Node3D.new()
-		var hang := -right * arm_len
-		head.position = Vector3(hang.x, config.head_height_m, hang.z)
-		head.look_at_from_position(head.position, head.position + dir, Vector3.UP)
-		root.add_child(head)
-		var box := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.4, 1.1, 0.3)
-		box.mesh = bm
-		box.material_override = _mats["box"]
-		head.add_child(box)
+		var arm_basis := Basis.looking_at(right, Vector3.UP) * Basis(Vector3.RIGHT, PI / 2)
+		var head := Transform3D(Basis.looking_at(dir, Vector3.UP), base - right * arm_len + Vector3.UP * h)
 		var lamps := []
 		for i in 3:
-			var lamp := MeshInstance3D.new()
-			var sm := SphereMesh.new()
-			sm.radius = 0.14
-			sm.height = 0.28
-			lamp.mesh = sm
-			lamp.position = Vector3(0, 0.35 - i * 0.35, 0.16)  # +Z faces the approach after look_at(dir)
-			head.add_child(lamp)
-			lamps.append(lamp)
-		heads.append({"node": root, "lamps": lamps, "phase": int(a["phase"])})
-	_heads[nid] = heads
+			lamps.append(head * Transform3D(Basis(), Vector3(0, 0.35 - i * 0.35, 0.16)))
+		heads.append({
+			"pole": Transform3D(Basis.from_scale(Vector3(1, h + 1.0, 1)), base + Vector3.UP * (h + 1.0) * 0.5),
+			"arm": Transform3D(arm_basis * Basis.from_scale(Vector3(1, arm_len, 1)),
+				base - right * (arm_len * 0.5) + Vector3.UP * (h + 0.9)),
+			"box": head, "lamps": lamps, "phase": int(a["phase"]),
+		})
+	return heads
+
+
+func _rebuild_instances() -> void:
+	var heads: Array = []
+	_lamp_index.clear()
+	for nid: int in _near:
+		var list: Array = _near[nid]
+		for i in list.size():
+			heads.append(list[i])
+			for l in 3:
+				_lamp_index.append([nid, i, l])
+	for name: String in ["pole", "arm", "box"]:
+		var mm := (_pieces[name] as MultiMeshInstance3D).multimesh
+		mm.instance_count = heads.size()
+		for i in heads.size():
+			mm.set_instance_transform(i, heads[i][name])
+	var lamps := (_pieces["lamp"] as MultiMeshInstance3D).multimesh
+	lamps.instance_count = _lamp_index.size()
+	var k := 0
+	for hd: Dictionary in heads:
+		for xf: Transform3D in hd["lamps"]:
+			lamps.set_instance_transform(k, xf)
+			k += 1
+	_lamp_state.resize(_lamp_index.size())
+	_lamp_state.fill(-1)
+
+
+## Lamp colours: lit or dark per the signal's state, written only where it changed.
+func _update_lamps() -> void:
+	var lamps := (_pieces["lamp"] as MultiMeshInstance3D).multimesh
+	var now := Time.get_ticks_msec() / 1000.0
+	var last_nid := -1
+	var last_phase := -1
+	var st := RED
+	for i in _lamp_index.size():
+		var idx: Array = _lamp_index[i]
+		var nid: int = idx[0]
+		var phase: int = (_near[nid][idx[1]] as Dictionary)["phase"]
+		if nid != last_nid or phase != last_phase:
+			st = state(nid, phase, now)
+			last_nid = nid
+			last_phase = phase
+		var lamp: int = idx[2]
+		var lit := int(lamp == 0 and st == RED or lamp == 1 and st == YELLOW or lamp == 2 and st == GREEN)
+		if _lamp_state[i] != lit:
+			_lamp_state[i] = lit
+			var c: Color = LAMP_COLORS[lamp]
+			lamps.set_instance_color(i, c if lit else c.darkened(0.75))

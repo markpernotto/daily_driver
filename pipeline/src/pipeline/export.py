@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import struct
 from collections import defaultdict
 from pathlib import Path
 
@@ -574,6 +575,69 @@ def _colored(
     return mesh
 
 
+def _merged(
+    parts: list[tuple[np.ndarray, np.ndarray, list[float]]], name: str, two_sided: bool
+) -> trimesh.Trimesh | None:
+    """Several layers as one mesh, each part's colour per vertex, one white material: one
+    draw call where each layer was one. `_vertex_colors_to_gltf` names the colours for glTF."""
+    parts = [p for p in parts if len(p[1])]
+    if not parts:
+        return None
+    verts, faces, cols = [], [], []
+    base = 0
+    for v, f, rgb in parts:
+        verts.append(v)
+        faces.append(f + base)
+        rgba = np.round(np.array([*rgb, 1.0]) * 255.0).astype(np.uint8)
+        cols.append(np.tile(rgba, (len(v), 1)))
+        base += len(v)
+    mesh = trimesh.Trimesh(np.vstack(verts), np.vstack(faces), process=False)
+    mesh.visual = trimesh.visual.TextureVisuals(
+        material=trimesh.visual.material.PBRMaterial(
+            name=name,
+            baseColorFactor=[1.0, 1.0, 1.0, 1.0],
+            metallicFactor=0.0,
+            roughnessFactor=0.95,
+            doubleSided=two_sided,
+        )
+    )
+    mesh.vertex_attributes["color"] = np.vstack(cols)
+    return mesh
+
+
+def _vertex_colors_to_gltf(path: Path, extras: dict[str, dict] | None = None) -> None:
+    """trimesh writes a custom vertex attribute as `_color`; glTF's vertex colour is COLOR_0.
+    `extras` (node name → dict) go on those nodes; Godot imports them as node metadata."""
+    data = path.read_bytes()
+    json_len = struct.unpack_from("<I", data, 12)[0]
+    doc = json.loads(data[20 : 20 + json_len])
+    changed = False
+    for n in doc.get("nodes", []):
+        if extras and n.get("name") in extras:
+            n["extras"] = extras[n["name"]]
+            changed = True
+    for mesh in doc.get("meshes", []):
+        for prim in mesh["primitives"]:
+            attrs = prim["attributes"]
+            if "_color" in attrs:
+                attrs["COLOR_0"] = attrs.pop("_color")
+                # Bytes 0..255 read as 0..1 (glTF requires `normalized` for byte colours).
+                doc["accessors"][attrs["COLOR_0"]]["normalized"] = True
+                changed = True
+    if not changed:
+        return
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    rest = data[20 + json_len :]
+    total = 12 + 8 + len(text) + len(rest)
+    path.write_bytes(
+        struct.pack("<4sII", b"glTF", 2, total)
+        + struct.pack("<I4s", len(text), b"JSON")
+        + text
+        + rest
+    )
+
+
 def _ground_quad(frame: LocalFrame, key: TileKey, size: float) -> tuple[np.ndarray, np.ndarray]:
     """Flat tile floor at the base elevation for builds without a DEM, so nothing falls forever."""
     min_x, min_z, max_x, max_z = tile_bounds(key, size)
@@ -622,30 +686,108 @@ def write_tiles(
         x0 = int(round(hf.min_x / size))
         z0 = int(round(hf.min_z / size))
         keys |= {TileKey(x0 + i, z0 + j) for i in range(nx) for j in range(nz)}
+    # Near tiles: layers merged into a few meshes (colour per vertex), one per kind of
+    # collision the game builds: every mesh is a draw call, and the headset's main thread
+    # pays for each one every frame. Far tiles: everything worth seeing at a distance in
+    # one mesh, no collision, terrain on a coarser grid (TileWorld swaps them as you near).
+    tc = cfg.raw.get("tiles", {})
+    groups: dict[str, list[str]] = tc.get("near_groups", {})
+    far_layers: list[str] = tc.get("far_layers", [])
+    far_step = int(tc.get("far_terrain_step", 4))
+    far_drop = float(tc.get("far_terrain_drop_m", 0.3))
+
+    def members(names: list[str]) -> list[str]:
+        """Layer names a group takes; a name ending in _ takes every layer it starts."""
+        out: list[str] = []
+        for n in names:
+            out += sorted(k for k in layer_color if k.startswith(n)) if n.endswith("_") else [n]
+        return out
+
+    grouped = {n for names in groups.values() for n in members(names)}
+    # Layers the car can hit get a "-col" node suffix: Godot's importer bakes their
+    # collision shapes on the Mac, so the headset builds none while driving.
+    solid = set(tc.get("collision_layers", []))
+
+    def node(name: str) -> str:
+        return f"{name}-col" if name in solid else name
+
     tiles_meta = []
     for key in sorted(keys, key=lambda k: (k.x, k.z)):
         scene = trimesh.Scene()
-        for name in layer_color:
+        far_parts: list[tuple[np.ndarray, np.ndarray, list[float]]] = []
+
+        def part(
+            name: str, key: TileKey = key
+        ) -> tuple[np.ndarray, np.ndarray, list[float]] | None:
             if name in tiled and key in tiled[name]:
                 v, f = tiled[name][key]
+                return v, f, layer_color[name]
+            return None
+
+        for gname, names in groups.items():
+            parts = [p for p in (part(n) for n in members(names)) if p is not None]
+            mesh = _merged(parts, gname, True)
+            if mesh is not None:
+                scene.add_geometry(mesh, node_name=node(gname))
+            if gname in far_layers:
+                far_parts += parts
+        for name in layer_color:
+            if name in grouped:
+                continue
+            p = part(name)
+            if p is not None:
                 scene.add_geometry(
-                    _colored(v, f, layer_color[name], name, name in two_sided), node_name=name
+                    _colored(p[0], p[1], p[2], name, name in two_sided), node_name=node(name)
                 )
+                if name in far_layers:
+                    far_parts.append(p)
         min_x, min_z, _, _ = tile_bounds(key, size)
+        far_tv = None
         if hf is None:
             tv, tf = _ground_quad(frame, key, size)
+            far_tv, far_tf = tv, tf
         elif hf.covers_tile(min_x, min_z, size):
             tv, tf = hf.tile_mesh(frame, min_x, min_z, size)
+            far_tv, far_tf = hf.tile_mesh(frame, min_x, min_z, size, far_step)
+            # A coarse grid bridges carved road beds: dropped a little so it never covers them.
+            far_tv = far_tv - np.array([0.0, far_drop, 0.0])
         else:
             # Ways that leave the bbox keep their far nodes; those tiles get roads only.
             tv, tf = None, None
         if tv is not None:
-            scene.add_geometry(_colored(tv, tf, colors["ground"], "terrain"), node_name="terrain")
+            scene.add_geometry(
+                _colored(tv, tf, colors["ground"], "terrain"), node_name=node("terrain")
+            )
+        if far_tv is not None and "terrain" in far_layers:
+            far_parts.append((far_tv, far_tf, colors["ground"]))
         path = out_dir / f"{key.name}.glb"
         scene.export(path)
-        tiles_meta.append(
-            {"name": key.name, "x": key.x, "z": key.z, "bounds": tile_bounds(key, size)}
-        )
+        extras = {}
+        if tv is not None:
+            # The terrain's heights as a grid, row by row: the game builds its height-field
+            # collision from these on a worker thread (a baked trimesh cost the headset up
+            # to 19 ms a tile to add, reading the mesh back from the GPU about as much).
+            n = int(round(np.sqrt(len(tv))))
+            if n * n == len(tv):
+                order = np.lexsort((tv[:, 0], tv[:, 2]))
+                extras[node("terrain")] = {
+                    "grid_n": n,
+                    "grid_x0": float(tv[order[0], 0]),
+                    "grid_z0": float(tv[order[0], 2]),
+                    "grid_step": float(tv[order[1], 0] - tv[order[0], 0]),
+                    "heights": [round(float(y), 2) for y in tv[order, 1]],
+                }
+        _vertex_colors_to_gltf(path, extras)
+        entry = {"name": key.name, "x": key.x, "z": key.z, "bounds": tile_bounds(key, size)}
+        far = _merged(far_parts, "far", True)
+        if far is not None:
+            far_scene = trimesh.Scene()
+            far_scene.add_geometry(far, node_name="far")
+            far_path = out_dir / f"{key.name}_far.glb"
+            far_scene.export(far_path)
+            _vertex_colors_to_gltf(far_path)
+            entry["far"] = True
+        tiles_meta.append(entry)
     spawns = _spawn_points(graph)
     meta = {
         "attribution": "© OpenStreetMap contributors (ODbL). Elevation: "

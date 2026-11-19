@@ -193,6 +193,12 @@ func _plan() -> Array[Dictionary]:
 
 
 func _process(delta: float) -> void:
+	var t_cost := Time.get_ticks_usec()
+	_process_body(delta)
+	FrameCost.add("signs", t_cost)
+
+
+func _process_body(delta: float) -> void:
 	if car == null or placements.is_empty():
 		return
 	_cull_timer -= delta

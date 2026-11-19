@@ -1,7 +1,7 @@
 class_name VoiceGuide
 extends Node
 ## Speaks navigation prompts with the operating system's text-to-speech (offline on macOS
-## and Android). Mark's recorded clips can replace this later: keep the phrases fixed.
+## and Android). Recorded voice clips can replace this later: keep the phrases fixed.
 
 @export var enabled: bool = true
 @export var rate: float = 1.05

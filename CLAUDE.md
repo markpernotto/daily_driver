@@ -8,7 +8,7 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
 ## Hard constraints
 - No Google Maps data, ever. Map data is OpenStreetMap (ODbL) + USGS 3DEP (public domain).
 - No PC VR streaming. The Quest build is self-contained. A flat-screen Windows build is
-  wanted (Mark, 2026-11-16; not started, see `docs/setup-quest.md` section 7).
+  wanted (2026-11-16; not started, see `docs/setup-quest.md` section 7).
 - The game never touches the network at runtime, except the LAN input relay.
 - Never hard-code device names or axis indices. All bindings come from the calibrated input
   profile at `user://input_profile.json`.
@@ -27,11 +27,23 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   `drive_side` (right or left) in `cities/<id>.yaml` (bend, shreveport, manhattan,
   milton_keynes). Overpass queries that time out on a dense bbox are split into
   quadrants and merged by id (`fetch_osm.fetch_elements`).
-  Each tile glb has nodes `roads`, `markings_center`, `markings_lane`, `terrain` (a flat
-  quad in `--flat` builds) with glb materials; `tiles.json` says `flat`. TileWorld loads
-  tiles on a thread, gives `terrain` a HeightMapShape3D from its vertex grid (0.1 ms, the
-  trimesh took 13 ms), queues trimeshes for the other layers two per frame nearest first
-  (all at once around the car), and skips collision on `markings*` and `canopy`. The
+  Each tile glb (2026-11-18 streaming rework) has a few merged layers, colours per vertex
+  (COLOR_0, one shared vertex-colour material in the game): `terrain` (a flat quad in
+  `--flat` builds; carries its height grid as glTF extras, imported as node metadata),
+  `roads`, `markings`, `curbs` (+aprons), `buildings` (walls+roofs), `trunks`, `canopy`
+  (`tiles.near_groups`). `tiles.collision_layers` get a `-col` node suffix so Godot bakes
+  their trimesh at import (none built on the headset). Each tile also has
+  `<name>_far.glb`: one mesh (`tiles.far_layers`, coarse terrain), no collision.
+  TileWorld (`scripts/world/tile_world.gd`): full tiles within `load_radius_tiles` (1) of
+  the car and of the point `lookahead_s` ahead, far tiles out to `far_radius_tiles` (3);
+  loads on a thread, instantiates on a WorkerThreadPool task (which also builds the
+  terrain HeightMapShape3D from the extras and shares layer materials), adds one layer per
+  frame (`_attach_queue`, terrain first), keeps `cache_tiles` dropped scenes and frees
+  evicted ones on a worker. Builds without far tiles fall back to a full ring of 2 and
+  runtime trimeshes. Godot's auto LODs are off (`[importer_defaults]` in project.godot).
+  Adding a terrain body still costs the headset 11-13 ms (heightfield or trimesh alike).
+  Measure streaming: `Godot --path game -s tools/stream_bench.gd -- --city manhattan
+  --street "1st Avenue" --mph 100` (window needed; per-system ms via `FrameCost`). The
   headless renderer gets synchronous loads (not thread safe). `ground_ready(pos)` tells
   the drive scene when to drop the car. Scenery (`scenery.py`): buildings, trees, curbs
   as layers `buildings`, `trunks`, `canopy`, `curbs`; second Overpass query cached under
@@ -98,7 +110,7 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   of `stall_ms` or more; a frozen then blank view in the headset is a stall, not a
   refresh-rate problem.
 - The relay can read the real wheel from Claude's sandbox (`relay --list`, `--monitor`,
-  `--probe-hid` all work); only moving the controls needs Mark, so `relay --capture` is his.
+  `--probe-hid` all work); only moving the controls needs the maintainer, so `relay --capture` is theirs.
   If SDL lists no joysticks, run `relay --probe-hid`: it asks IOKit directly and names the cause.
   Known cause, fixed 2026-11-01: SDL's MFI backend (Apple GameController framework) returns an
   empty list on macOS 27 and shadows IOKit, so `joysticks.init()` sets SDL_JOYSTICK_MFI=0.
@@ -141,6 +153,11 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   events to the session log;
   `game/tools/drive_report.py <file|dir>` or `quest.sh report` reads them. Check the report
   and logcat `VrApi` lines (GPU vs CPU ms) before guessing at a headset slowdown.
+- Traffic lights (`TrafficSignals`) draw every pole, arm, head box and lamp near the car as
+  instances of four MultiMeshes (four draw calls; one mesh per piece was 834 draws in
+  Manhattan), lamps coloured per instance and updated every `lamp_update_s`, signals
+  bucketed by 250 m cell and built `builds_per_frame` at a time, collision only on poles
+  within `solid_radius_m` (`resources/signals.tres`).
 - Road signs: `scripts/world/speed_signs.gd` (`SpeedSigns`) plans one limit sign per
   travel direction where an edge's limit differs from every other edge at its entry node,
   plus one every `spacing_m`, and a stop or yield sign on every approach a graph control
@@ -175,8 +192,10 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   Tunables in `resources/xr.tres` (`XrConfig`). `tests/xr_test.gd [-- --city bend]`.
   Deploy with `game/tools/quest.sh` (build, install, run, log, awake, asleep): it copies
   the Mac's `user://input_profile.json` to `game/input_profile.json` (gitignored) which
-  `InputProfile.load_from` uses when the device has none. The Quest preset's exclude filter
-  ships Bend and Manhattan (2026-11-18); add a city there if Mark wants it in the headset. Bench testing with the
+  `InputProfile.load_from` uses when the device has none. A headset build holds one city
+  (2026-11-18): `quest.sh [build] <city>` rewrites the Quest preset's exclude filter for
+  that build only and remembers the city in `game/export/quest_city`; `quest.sh cities`
+  lists them. Switching cities in the headset means a new build and install.  Bench testing with the
   headset on the desk: `quest.sh awake` fakes the proximity sensor; waking it this way can
   re-raise the USB debugging prompt and adb then reports `unauthorized` until it is accepted
   in the headset. `quest.sh run`/`log` save the log under `game/export/quest_logs/`, `quest.sh fps`
@@ -189,8 +208,8 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   headset (uninstall first, `INSTALL_FAILED_INSUFFICIENT_STORAGE` otherwise); a system
   dialog blocks launches (`Launch is blocked because: a Reprojected OS dialog is currently
   showing` in logcat; `adb shell input keyevent KEYCODE_ENTER` then `KEYCODE_BACK` cleared
-  it); the headset may miss the relay's broadcast beacon, so `relay/config.toml`
-  `manual_peers` holds its Wi-Fi address. `relay --fake` drives the car with random input
+  it); the headset may miss the relay's broadcast beacon, so `manual_peers` in the
+  gitignored `relay/config.local.toml` (overlaid on `config.toml`) holds its Wi-Fi address. `relay --fake` drives the car with random input
   for an unattended stress run (the fake shifter cycles gears and the fake reset button
   fires every 13 s, so expect chaos, not driving). A headset that fell asleep wakes with
   its lock screen up (`KEYGUARD_DIALOG` in `dumpsys window`), which blocks launches:
@@ -199,9 +218,10 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   session (APP_RESUME) took more than 15 s" in logcat, no process ever started) until
   `am force-stop` and `am start`. Screenshot before answering any headset dialog over
   adb (one was the shutdown confirmation). `quest.sh mirror` (scrcpy) and `quest.sh
-  shot` show the view on the Mac. Debug builds take F1..F12 over adb (`input keyevent KEYCODE_F5`): F5 next city, F6..F12
-  hide or show buildings, signals, signs, trees, dash, terrain, roads, F1 cycles foveation,
-  F2 MSAA, F4 prints render stats (`_bench_key` in drive_city.gd). The pause menu can be driven over adb with
+  shot` show the view on the Mac. Debug builds take F1..F12 over adb (`input keyevent KEYCODE_F5`): F3 glides the car
+  (frozen) along its street at 100 mph, F2 the same with traffic off (streaming bench in
+  the headset), F5 next city, F6..F12 hide or show buildings, signals, signs, trees, dash,
+  terrain, roads, F1 cycles foveation, F4 prints render stats (`_bench_key` in drive_city.gd). The pause menu can be driven over adb with
   KEYCODE_ESCAPE, DPAD_DOWN and ENTER, which is how the tile-loading bench teleports the
   car around the city.
 - Placing the car on a road always goes through `TileWorld.lane_transform(hit, facing)`:
@@ -211,13 +231,13 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   `side_sign`; one-way roads force their way. Traffic uses the same lane rule, takes the inner lane before a turn across
   traffic (`far_lane_turn_deg`), puts each corner where the two lane lines cross, and
   measures stop lines to the node, not the corner point. Never `Transform3D` on `hit["point"]` directly: that is the centreline, and
-  Mark was dropped facing oncoming traffic. `nearest_road_transform` keeps the car's
+  a playtest was dropped facing oncoming traffic. `nearest_road_transform` keeps the car's
   facing, `turned_around_transform` flips it (pause menu "Turn around").
 - Rules praise: `RulesEngine._praise` mirrors `_emit` for things done right (full stop,
   yield, waited for green, calm roundabout entry, signalled exit and turns, clean
   streak), `type: "praise"` in the log, `notice(text, spoken, good=true)`, throttled by
   `praise_min_interval_s`. Lessons ignore them. Keep the cadence close to the
-  infractions'; Mark asked for that balance.
+  infractions'; the maintainer asked for that balance.
 - Pause menu (`PauseMenu`): a list the drive scene builds in `_menu_entries`; wheel
   buttons drive it while paused (indicators move, horn chooses, menu or view button
   closes; the car's DriverInput runs with PROCESS_MODE_ALWAYS). Keyboard keeps arrows,
@@ -262,9 +282,9 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   in game/addons. Export: `Godot --headless --path game --export-debug Quest export/x.apk`.
 - Coordinate system: WGS84 → UTM 10N (EPSG:32610). Godot: UTM east → +X, UTM north → −Z,
   elevation → +Y. Origin and base elevation in `pipeline/config.yaml`.
-- Mark makes every commit and push himself (since 2026-11-14). Claude never runs `git add`,
+- The maintainer makes every commit and push (since 2026-11-14). Claude never runs `git add`,
   `git commit` or `git push`; it names commit points and offers paste-ready add, commit and
-  push lines, one per working step. Remote: github.com/markpernotto/daily_driver (private,
+  push lines, one per working step. Remote: github.com/markpernotto/daily_driver (public,
   SSH). Each phase ends with a note in `CHANGELOG.md`.
 
 ## Relay protocol (summary; full detail in `docs/relay-protocol.md`)
@@ -274,7 +294,7 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   and a button bitfield. The game drops out-of-order seq and brakes to a stop after 250 ms
   without a packet.
 
-## Decisions already made (don't relitigate without asking Mark)
+## Decisions already made (don't relitigate without asking the maintainer)
 - First person is the default view; vehicle classes (sedan, SUV, transit van, semi tractor,
   dump truck) are CarSpec data, each with its own eye height, mass, gearing and handling.
 - Cities are data: one `pipeline/cities/<id>.yaml` each. Bend, Shreveport, Manhattan and
@@ -291,8 +311,14 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
 - Force feedback is nice-to-have: the T248's own firmware centering spring is enough for v1.
 - Future co-pilot runs on the Mac, not the Quest, fed by the rules event stream. Keep events
   structured JSON so that stays possible.
-- This is a Facet Build, LLC project (Mark's company). Sibling repos in `~/Code` use CLAUDE.md
-  as a living knowledge base; keep this file current the same way.
+- This is a Facet Build, LLC project, MIT licensed (`LICENSE`). The repo is public: no
+  personal details, home network addresses or machine paths in tracked files (machine-local
+  settings go in gitignored files such as `relay/config.local.toml`). CLAUDE.md is a living
+  knowledge base; keep it current.
+- This repo is the public driving platform. Games built on it that are not open (the
+  long-distance highway run) live in their own private repos and consume this one; keep
+  their game-specific content (objectives, scoring, police tuning) out of here. Generic
+  pieces they need (highway regions, fuel, tolls in the map data) belong here.
 
 ## Hardware (confirmed in Phase 0 notes)
 - Thrustmaster T248 (Xbox/PC): macOS HID "Thrustmaster Advance Racer" 044f:b696. Godot sees

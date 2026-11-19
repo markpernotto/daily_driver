@@ -188,17 +188,21 @@ class Heightfield:
         return c0 >= 0 and r0 >= 0 and c0 + n <= self.cols and r0 + n <= self.rows
 
     def tile_mesh(
-        self, frame: LocalFrame, min_x: float, min_z: float, size: float
+        self, frame: LocalFrame, min_x: float, min_z: float, size: float, step: int = 1
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Verts and faces for one tile in Godot axes, flat-shaded, Y relative to the frame."""
-        n = int(round(size / self.spacing)) + 1
+        """Verts and faces for one tile in Godot axes, flat-shaded, Y relative to the frame.
+        `step` > 1 keeps every step-th grid line (the far, low-detail tiles)."""
+        full = int(round(size / self.spacing)) + 1
         c0 = int(round((min_x - self.min_x) / self.spacing))
         r0 = int(round((min_z - self.min_z) / self.spacing))
-        block = self.h[r0 : r0 + n, c0 : c0 + n]
-        if block.shape != (n, n):
+        block = self.h[r0 : r0 + full, c0 : c0 + full]
+        if block.shape != (full, full):
             raise ValueError(f"tile at ({min_x}, {min_z}) lies outside the heightfield")
-        xs = min_x + np.arange(n) * self.spacing
-        zs = min_z + np.arange(n) * self.spacing
+        keep = np.unique(np.append(np.arange(0, full, max(1, step)), full - 1))
+        block = block[np.ix_(keep, keep)]
+        n = keep.size
+        xs = min_x + keep * self.spacing
+        zs = min_z + keep * self.spacing
         gx, gz = np.meshgrid(xs, zs, indexing="xy")
         verts = np.column_stack([gx.ravel(), block.ravel() - frame.base_elevation, gz.ravel()])
         idx = np.arange(n * n).reshape(n, n)

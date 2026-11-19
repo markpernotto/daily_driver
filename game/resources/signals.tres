@@ -14,3 +14,6 @@ axis_tolerance_deg = 45.0
 spawn_radius_m = 700.0
 head_height_m = 5.0
 far_side_extra_m = 2.0
+builds_per_frame = 4
+solid_radius_m = 200.0
+lamp_update_s = 0.1
