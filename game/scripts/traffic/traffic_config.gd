@@ -66,7 +66,7 @@ extends Resource
 ## Stop at a stop sign for this long.
 @export var stop_wait_s: float = 1.0
 @export var stop_line_m: float = 3.0
-## At a traffic light with cross streets, cars stop this far back from the widest cross
+## At a traffic light or stop sign with cross streets, cars stop this far back from the widest cross
 ## street's edge (half its width_m from the junction node): where the pipeline paints the
 ## stop line (pipeline/config.yaml roads.markings stop_line_back_m). Never nearer the node
 ## than stop_line_m. Measured to the node alone, cars on wide streets stopped in the box.

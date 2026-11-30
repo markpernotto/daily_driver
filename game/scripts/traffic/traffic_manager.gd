@@ -795,7 +795,7 @@ func _think(car: TrafficCar, delta: float) -> void:
 			var phase := signals.phase_for(nid, e_in, dir_in)
 			if phase >= 0:
 				# The car's position is its middle: the front bumper stops at the line.
-				var line := dist_node - _signal_stop_back(nid, e_in) - config.car_length_m * 0.5
+				var line := dist_node - _stop_back(nid, e_in) - config.car_length_m * 0.5
 				# Past the line by more than 1 m the car is in the box and goes, unless it
 				# crept over slowly: then it holds until green.
 				if line > -1.0 or (line > -config.stop_line_m and car.speed < 1.5):
@@ -815,6 +815,8 @@ func _think(car: TrafficCar, delta: float) -> void:
 			if _control_applies(c, nid, e_in, dir_in):
 				var line := dist_node - config.stop_line_m
 				if str(c["type"]) == "stop":
+					# Like a red light: the front bumper stops at the painted line.
+					line = dist_node - _stop_back(nid, e_in) - config.car_length_m * 0.5
 					v_target = _cap(car, v_target, _stop_speed(line), "stop sign")
 					if line < 1.5 and car.speed < (2.0 if car.rolling_stops else 0.3):
 						car.stop_timer += delta
@@ -989,9 +991,9 @@ static func _v_allowed(v_req: float, dist: float, b: float) -> float:
 	return sqrt(v_req * v_req + 2.0 * b * maxf(dist, 0.0))
 
 
-## Distance from a signalled node back to its stop line: the widest other road's half
-## width plus stop_line_back_m (as painted), at least stop_line_m.
-func _signal_stop_back(nid: int, e_in: int) -> float:
+## Distance from a junction node with a light or stop sign back to its stop line: the
+## widest other road's half width plus stop_line_back_m (as painted), at least stop_line_m.
+func _stop_back(nid: int, e_in: int) -> float:
 	var half := 0.0
 	for ei: int in _ways_at_node.get(nid, []):
 		if ei != e_in:
