@@ -78,6 +78,22 @@ def run(cfg: dict, monitor: bool = False, fake: bool = False) -> int:
     next_tick = time.perf_counter()
     next_beacon = 0.0
     last_print = 0.0
+    send_errors: dict[str, str] = {}  # peer -> last error, printed once per change
+
+    def send(data: bytes, ip: str) -> None:
+        # A headset that left Wi-Fi or went to sleep gives "No route to host": keep going,
+        # it comes back. This crashed the relay mid-session once (2026-11-27).
+        try:
+            ctl.sendto(data, (ip, peer_port))
+        except OSError as e:
+            if send_errors.get(ip) != str(e):
+                print(f"send to {ip} failed: {e} (still trying)", file=sys.stderr)
+            send_errors[ip] = str(e)
+            return
+        if ip in send_errors:
+            del send_errors[ip]
+            print(f"send to {ip} working again", file=sys.stderr)
+
     print(f"relay up: {len(sticks)} device(s), {net['rate_hz']} Hz → port {peer_port}")
     try:
         while True:
@@ -115,7 +131,7 @@ def run(cfg: dict, monitor: bool = False, fake: bool = False) -> int:
                 except OSError as e:
                     print(f"beacon failed: {e}", file=sys.stderr)
                 for ip in peers:
-                    ctl.sendto(info, (ip, peer_port))
+                    send(info, ip)
             # STATE at rate_hz.
             if not fake:
                 joysticks.pump()
@@ -124,7 +140,7 @@ def run(cfg: dict, monitor: bool = False, fake: bool = False) -> int:
             )
             pkt = encode_state(state)
             for ip in peers:
-                ctl.sendto(pkt, (ip, peer_port))
+                send(pkt, ip)
             seq += 1
             if monitor and now - last_print > 0.1:
                 last_print = now

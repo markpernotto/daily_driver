@@ -14,6 +14,8 @@ var target: Node3D
 @export var view_size_m: float = 320.0
 @export var camera_height_m: float = 400.0
 @export var margin_px: int = 16
+## Font size of the map credit in the corner, on a 240 px map (scales with size_px).
+@export var credit_px: int = 11
 ## The car arrow's height on screen, in map pixels.
 @export var marker_px: float = 26.0
 
@@ -52,6 +54,17 @@ func _ready() -> void:
 	_marker.add_child(fill)
 	add_child(_marker)
 	_marker.position = Vector2(size_px, size_px) * 0.5
+	# The map's credit in its corner, as OpenStreetMap asks of any map shown.
+	var credit := Label.new()
+	credit.text = "© OpenStreetMap"
+	credit.add_theme_font_size_override("font_size", roundi(credit_px * size_px / 240.0))
+	credit.add_theme_color_override("font_color", Color(0.1, 0.1, 0.1))
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(1, 1, 1, 0.7)
+	bg.set_content_margin_all(2)
+	credit.add_theme_stylebox_override("normal", bg)
+	add_child(credit)
+	credit.position = Vector2(size_px - credit.get_minimum_size().x, size_px - credit.get_minimum_size().y)
 
 
 ## Hide the marker layer from a driving camera.

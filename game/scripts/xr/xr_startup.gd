@@ -25,7 +25,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	_status.text = "Bend Drive — XR smoke test\n%d fps\n%s" % [
+	_status.text = "Daily Driver — XR smoke test\n%d fps\n%s" % [
 		Engine.get_frames_per_second(), _relay.status_text()]
 	if _relay.connected and _relay.devices_state.size() > 0:
 		var d := _relay.devices_state[0]

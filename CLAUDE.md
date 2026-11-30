@@ -1,6 +1,8 @@
-# Bend Drive Sim
+# Daily Driver
 
-Low-poly driving sim of Bend, Oregon's real street network. Physical wheel, pedals and H-shifter
+Low-poly driving sim of real towns' street networks (Bend, Oregon first), for ordinary
+everyday driving in a familiar place. Named Bend Drive until 2026-11-23 (old package
+`com.facetbuild.benddrive`; `quest.sh install` removes it from the headset). Physical wheel, pedals and H-shifter
 are the primary input. Runs standalone on a Meta Quest 3 (Android + OpenXR) and flat-screen on
 macOS from one Godot 4 project. Enforces real traffic rules so it can serve as a practice tool
 for new drivers learning Bend's roundabouts, and possibly driver education. Full spec: `docs/spec.md`.
@@ -217,7 +219,8 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   that killed it mid-run left the headset waiting on the dead copy ("Interstitial
   session (APP_RESUME) took more than 15 s" in logcat, no process ever started) until
   `am force-stop` and `am start`. Screenshot before answering any headset dialog over
-  adb (one was the shutdown confirmation). `quest.sh mirror` (scrcpy) and `quest.sh
+  adb (one was the shutdown confirmation). `quest.sh mirror` (scrcpy), `quest.sh record` (same, saved
+  with sound to `game/export/videos/`) and `quest.sh
   shot` show the view on the Mac. Debug builds take F1..F12 over adb (`input keyevent KEYCODE_F5`): F3 glides the car
   (frozen) along its street at 100 mph, F2 the same with traffic off (streaming bench in
   the headset), F5 next city, F6..F12 hide or show buildings, signals, signs, trees, dash,
@@ -238,6 +241,22 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   streak), `type: "praise"` in the log, `notice(text, spoken, good=true)`, throttled by
   `praise_min_interval_s`. Lessons ignore them. Keep the cadence close to the
   infractions'; the maintainer asked for that balance.
+- Free drive start card (`drive_city._show_welcome`): town name, no goal or score, lesson
+  count; on the HUD's report panel (`lesson_report`, shared with lesson reports), cleared at
+  `welcome_clear_mph` or `welcome_s`. Every drive should say what (if anything) it asks of
+  the driver; the maintainer asked for that 2026-11-23.
+- New driver (test customers, 2026-11-27): `drive_city._new_driver` reloads the scene
+  fresh (own InfractionLog, rules on, `TrafficManager.reset_to_defaults`, default street,
+  same vehicle). Triggers: pause menu, or `XrRig.new_driver` after the headset was off
+  `XrConfig.new_driver_off_s` (OpenXR `user_presence_changed`; app pause/resume and a frame
+  gap as fallbacks). `quest.sh awake` fakes the worn sensor and defeats it; `quest.sh demo`
+  turns that off, starts the relay and the app, mirrors, and clears the lock screen every
+  2 s: the Quest sleeps ~15 s after it comes off and wakes to KEYGUARD_DIALOG, which hid the
+  game at the first hand-over test (2026-11-27). Presence events do reach the game on
+  device (`xr: headset off` / `worn`, with sub-second flickers while it is put on); both the
+  menu "New driver" and the automatic one (off 669 s, asleep, woke into the game) were
+  verified on device 2026-11-27. The lock screen came up 3 s after removal.
+  `tests/new_driver_test.gd`.
 - Pause menu (`PauseMenu`): a list the drive scene builds in `_menu_entries`; wheel
   buttons drive it while paused (indicators move, horn chooses, menu or view button
   closes; the car's DriverInput runs with PROCESS_MODE_ALWAYS). Keyboard keeps arrows,
@@ -284,8 +303,8 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   elevation → +Y. Origin and base elevation in `pipeline/config.yaml`.
 - The maintainer makes every commit and push (since 2026-11-14). Claude never runs `git add`,
   `git commit` or `git push`; it names commit points and offers paste-ready add, commit and
-  push lines, one per working step. Remote: github.com/markpernotto/daily_driver (public,
-  SSH). Each phase ends with a note in `CHANGELOG.md`.
+  push lines, one per working step. Remote: github.com/markpernotto/daily_driver (SSH; private
+  as of 2026-11-23, being prepared for public release). Each phase ends with a note in `CHANGELOG.md`.
 
 ## Relay protocol (summary; full detail in `docs/relay-protocol.md`)
 - UDP, little-endian. Relay beacons on broadcast port 47800 at 1 Hz; the Quest replies HELLO;
@@ -311,7 +330,7 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
 - Force feedback is nice-to-have: the T248's own firmware centering spring is enough for v1.
 - Future co-pilot runs on the Mac, not the Quest, fed by the rules event stream. Keep events
   structured JSON so that stays possible.
-- This is a Facet Build, LLC project, MIT licensed (`LICENSE`). The repo is public: no
+- This is a Facet Build, LLC project, MIT licensed (`LICENSE`). The repo will be public: no
   personal details, home network addresses or machine paths in tracked files (machine-local
   settings go in gitignored files such as `relay/config.local.toml`). CLAUDE.md is a living
   knowledge base; keep it current.

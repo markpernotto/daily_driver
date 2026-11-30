@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-11-23: renamed Daily Driver
+
+- The project is Daily Driver (was Bend Drive): ordinary driving in a town you know, Bend
+  first. Android package `com.facetbuild.dailydriver`, so the headset sees a new app;
+  `quest.sh install` removes the old `com.facetbuild.benddrive` the first time. On the Mac
+  the save folder is `app_userdata/Daily Driver` (calibration and sessions were copied over).
+- Free drive opens with a start card on the dash: the town, "no goal, no score, no clock",
+  and how many lessons the town has and how to open them. It goes when the car passes
+  5 mph or after 25 s. Lesson reports share the card's dark panel, clear of the minimap.
+- `quest.sh record` saves the headset's view and sound to `game/export/videos/`.
+- New driver (for people trying it): the headset off for `new_driver_off_s` (20 s, xr.tres)
+  or "New driver" in the pause menu starts a fresh drive: own record, no infractions, free
+  drive, traffic laws on, default traffic, the town's usual street. The worn sensor is
+  OpenXR user presence (`xr/openxr/extensions/user_presence`), with app pauses and a long
+  frame gap as fallbacks. `quest.sh demo` starts the relay and the game and mirrors the
+  driver's view on the Mac. Drive records started in the same second no longer overwrite
+  each other. `tests/new_driver_test.gd -- --city bend`.
+- The relay no longer exits when the headset drops off Wi-Fi ("No route to host"); it
+  reports the failed sends once and carries on until the headset is back.
+- Map credit on screen: "© OpenStreetMap" in the minimap's corner, the full credit (with the
+  city's elevation source, from tiles.json) on the start card and the main menu. README
+  notice: practice tool only, rules data can be wrong, no affiliation, collects nothing.
+- On the headset: wheel over the relay, mirror, menu "New driver" and the automatic
+  hand-over (11 minutes off, asleep, woke into a fresh drive) all checked 2026-11-27.
+
 ## 2026-11-18: one city per headset build, streaming rework
 
 - `quest.sh build <city>` (or `quest.sh <city>`) puts one city in the headset app; the

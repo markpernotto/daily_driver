@@ -31,7 +31,7 @@ Create two presets in Project → Export (they are saved to `game/export_presets
 **Quest (Android)**
 - Gradle build: on. Architectures: arm64-v8a only. Min SDK 29, Target SDK 32 or higher.
 - XR Features → XR Mode: OpenXR. Hand tracking: none. Passthrough: none.
-- Plugins → Meta: on. Immersive mode: on. Package: `com.facetbuild.benddrive`.
+- Plugins → Meta: on. Immersive mode: on. Package: `com.facetbuild.dailydriver`.
 - Launcher icon optional. Deploy with `game/tools/quest.sh` (section 5), not the editor's
   one-click deploy: the script copies the wheel calibration into the build first.
 
@@ -48,7 +48,7 @@ Nothing has to happen in a particular order.
    in late: the relay re-opens devices whenever the count changes.
 2. In a terminal: `cd ~/Code/daily_driver/relay && uv run relay`. It lists the devices it
    sees and keeps running; leave that window open. Ctrl-C stops it.
-3. Put the headset on, same Wi-Fi as the Mac, and start Bend Drive from the library. The
+3. Put the headset on, same Wi-Fi as the Mac, and start Daily Driver from the library. The
    dash says "WHEEL DISCONNECTED" until the first packets arrive, then clears.
 4. No USB cable is needed to drive. Plug the headset in only to install a build, pull
    logs or take screenshots; accept the USB debugging prompt if the headset shows one.
@@ -113,7 +113,7 @@ When something looks wrong in the headset:
   Reprojected OS dialog is currently showing`): its lock screen is up. Put it on, or
   `adb shell wm dismiss-keyguard` when it has no PIN.
 - Install fails with `INSTALL_FAILED_INSUFFICIENT_STORAGE`: the headset needs about 2 GB
-  free. `adb uninstall com.facetbuild.benddrive` first, or clear out a game.
+  free. `adb uninstall com.facetbuild.dailydriver` first, or clear out a game.
 - The app starts but never appears (logcat says `Launch is blocked because: a Reprojected
   OS dialog is currently showing`): a system dialog is up in the headset. Put it on and
   dismiss it, or `adb shell input keyevent KEYCODE_ENTER` then `KEYCODE_BACK`.

@@ -232,6 +232,11 @@ func has_map() -> bool:
 	return not meta.is_empty()
 
 
+## Map and elevation credit for this city (tiles.json), for every screen that shows the map.
+func attribution() -> String:
+	return str(meta.get("attribution", "© OpenStreetMap contributors (ODbL)"))
+
+
 func city_name() -> String:
 	return str(meta.get("city", {}).get("name", city))
 

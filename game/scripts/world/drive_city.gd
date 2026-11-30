@@ -19,6 +19,11 @@ extends Node3D
 @export var stuck_reset_s: float = 7.0
 ## Longest the car is held for its tile to load (start, and after a move to a new place).
 @export var ground_wait_s: float = 5.0
+## Start card (free drive only): what this drive is and where the lessons are. It goes once
+## the car passes welcome_clear_mph, or after welcome_s.
+@export var welcome_s: float = 25.0
+@export var welcome_clear_mph: float = 5.0
+var _welcome_left := 0.0
 var _stuck_s := 0.0
 var _label_timer: float = 0.0
 var _minimap: MiniMap
@@ -90,6 +95,7 @@ func _ready() -> void:
 		_pause.show_keys = false  # no keyboard in a headset
 		_hud.set("show_keys", false)
 		_hud.set("small_font_size", _rig.config.small_font_px)
+		_rig.new_driver.connect(func(off_s: float) -> void: _new_driver("headset off %.0f s" % off_s))
 	_nav = Navigator.new()
 	add_child(_nav)
 	_voice = VoiceGuide.new()
@@ -140,6 +146,20 @@ func _ready() -> void:
 		_start_lesson(Session.lesson_path)
 	# Hold the car until the ground under it is in (tiles load on a thread).
 	await _hold_for_ground()
+	if is_inside_tree() and _lesson == null:
+		_show_welcome()
+
+
+## Free drive has no objective; say so, so nobody sits waiting for one.
+func _show_welcome() -> void:
+	var n := Session.lesson_paths(_world.city).size()
+	var open := "Press Esc" if _hud.get("show_keys") else "Press the wheel's menu button"
+	var goal := "No lessons for this town yet." if n == 0 else \
+		"Want a goal? %s and choose Lessons: %d coached or scored drive%s here." % [open, n, "" if n == 1 else "s"]
+	_hud.set("lesson_report", "%s:  FREE DRIVE, no goal, no score, no clock.\nDrive the way you would on an ordinary day. The sim points out mistakes (speeding, missed stops, roundabouts taken wrong) and tells you when you get things right.\n\n%s\n\nPress the gas to go.\n\nMap data %s" % [_world.city_name(), goal, _world.attribution()])
+	_welcome_left = welcome_s
+	if _voice != null:
+		_voice.say("Free drive in %s. No goal and no score: drive the way you would on an ordinary day." % _world.city_name())
 
 
 ## Freeze the car until its tile is placed with collision, or ground_wait_s at most.
@@ -253,6 +273,13 @@ func _physics_process(_delta: float) -> void:
 		return  # scene is being torn down, or the pause menu is up
 	if not _glide.is_empty():
 		_glide_step(_delta)
+	if _welcome_left > 0.0:
+		_welcome_left -= _delta
+		if _lesson != null:
+			_welcome_left = 0.0  # the lesson owns the panel now
+		elif _welcome_left <= 0.0 or _car.speed_mph() > welcome_clear_mph:
+			_welcome_left = 0.0
+			_hud.set("lesson_report", "")
 	if _car.input.just_pressed("camera_toggle") and not _rig.active:  # no chase view in a headset
 		if _chase.current:
 			_cockpit.current = true
@@ -359,6 +386,7 @@ func _menu_entries() -> Array:
 			_car.reset_to(_world.nearest_road_transform(_car.global_position))
 			_pause.hide_menu()],
 		["Restart this drive  (or hold the menu button %d s)" % roundi(_pause.restart_hold_s), _restart_drive],
+		["New driver  (fresh start, infractions cleared)", func() -> void: _new_driver("menu")],
 		["Turn around  (face the other way)", func() -> void:
 			_car.reset_to(_world.turned_around_transform(_car.global_position))
 			_pause.hide_menu()],
@@ -439,6 +467,23 @@ func _restart_drive() -> void:
 	_rules.log.write({"type": "restart"})
 	print("drive: restarting")
 	_pause.hide_menu()
+	get_tree().reload_current_scene()
+
+
+## Someone new in the seat: a fresh drive with its own record and an empty infraction count,
+## free drive with traffic laws on and the default traffic, from the town's usual street.
+## Same vehicle. From the menu, or the headset taken off long enough (XrRig.new_driver).
+func _new_driver(why: String) -> void:
+	_rules.log.write({"type": "new_driver", "why": why})
+	print("drive: new driver (%s)" % why)
+	Session.lesson_path = ""
+	Session.rules_on = true
+	Session.has_resume = false
+	Session.start_request = ""
+	Session.start_position = Vector3.INF
+	_traffic.reset_to_defaults()
+	_pause.hide_menu()
+	get_tree().paused = false
 	get_tree().reload_current_scene()
 
 

@@ -16,7 +16,7 @@ func _ready() -> void:
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(box)
 	var title := Label.new()
-	title.text = "Bend Drive — input debug. Move every axis and press every button. Esc returns to the menu."
+	title.text = "Daily Driver — input debug. Move every axis and press every button. Esc returns to the menu."
 	box.add_child(title)
 	_local_label = Label.new()
 	box.add_child(_local_label)

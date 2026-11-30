@@ -26,3 +26,6 @@ extends Resource
 ## A frame that takes at least this long counts as a stall in that log line (the headset
 ## shows a frozen then blank view when the app stops delivering frames).
 @export var stall_ms: int = 50
+## Headset off for at least this long, then on again: a new driver (fresh drive, infraction
+## count cleared, own drive record). Short lifts to talk stay under it. 0 turns it off.
+@export var new_driver_off_s: float = 20.0

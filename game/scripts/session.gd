@@ -19,6 +19,7 @@ static var rules_on: bool = true
 static var vehicle_paths: PackedStringArray = []
 static var city_ids: PackedStringArray = []
 static var _city_names: Dictionary = {}
+static var _city_credits: Dictionary = {}
 static var _scanned := false
 ## Set by the pause menu before reloading the drive scene so the new vehicle appears where
 ## the old one was instead of at the default spawn.
@@ -114,6 +115,24 @@ static func city_display_name(id: String) -> String:
 				name = str((block as Dictionary).get("name", name))
 	_city_names[id] = name
 	return name
+
+
+## A city's map and elevation credit, the first key of its tiles.json, read without parsing
+## the rest. Cached; falls back to the OpenStreetMap line. Shown wherever the map is.
+static func city_attribution(id: String) -> String:
+	if _city_credits.has(id):
+		return _city_credits[id]
+	var text := "© OpenStreetMap contributors (ODbL)"
+	var f := FileAccess.open(TILES_DIR + "/" + id + "/tiles.json", FileAccess.READ)
+	if f != null:
+		var head := f.get_buffer(1024).get_string_from_utf8()
+		var end := head.find(', "city"')
+		if head.begins_with('{"attribution"') and end > 0:
+			var d: Variant = JSON.parse_string(head.substr(0, end) + "}")
+			if d is Dictionary:
+				text = str((d as Dictionary).get("attribution", text))
+	_city_credits[id] = text
+	return text
 
 
 static func tiles_dir() -> String:

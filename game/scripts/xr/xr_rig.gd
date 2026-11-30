@@ -12,6 +12,9 @@ extends Node
 ## Every fps_log_interval_s: frames per second, the span measured, frames that took longer
 ## than XrConfig.stall_ms (a frozen view, which the headset then blanks), and the longest.
 signal fps_sampled(fps: float, seconds: float, stalls: int, longest_stall_ms: int)
+## The headset was off at least config.new_driver_off_s and is worn again: someone new may be
+## in the seat. drive_city starts a new driver.
+signal new_driver(off_s: float)
 
 const CONFIG := "res://resources/xr.tres"
 ## Tests set this so the rig builds without a runtime or a command line flag.
@@ -36,6 +39,9 @@ var _frames := 0
 var _last_frame_msec := 0
 var _stalls := 0
 var _longest_stall_msec := 0
+## When the headset came off (0 = worn), and the last frame seen (for the no-frames fallback).
+var _off_since_msec := 0
+var _seen_msec := 0
 
 
 static func runtime_ready() -> bool:
@@ -87,6 +93,12 @@ func attach(car: CarController, hud_layers: Array, sun: DirectionalLight3D = nul
 		_xr.session_begun.connect(_on_session_begun)
 		_xr.pose_recentered.connect(recenter)
 		_recenter_timer = config.recenter_after_s
+		# Taking the headset off: the runtime's worn sensor when it has one; the app being
+		# paused and a long run of no frames cover a runtime without it.
+		if _xr.is_user_presence_supported():
+			_xr.user_presence_changed.connect(_on_user_presence)
+		else:
+			print("xr: no user presence extension; new drivers from app pauses only")
 		# The session usually began during the boot scene, before this rig existed, so the
 		# signal has already fired: the runtime lists refresh rates once the session is up.
 		if not _xr.get_available_display_refresh_rates().is_empty():
@@ -175,6 +187,43 @@ func _on_session_begun() -> void:
 	_recenter_timer = config.recenter_after_s
 
 
+func _on_user_presence(present: bool) -> void:
+	print("xr: headset %s" % ("worn" if present else "off"))
+	if present:
+		_headset_on()
+	else:
+		_headset_off()
+
+
+func _notification(what: int) -> void:
+	if not active:
+		return
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_headset_off()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_headset_on()
+
+
+func _headset_off() -> void:
+	if _off_since_msec == 0:
+		_off_since_msec = Time.get_ticks_msec()
+
+
+func _headset_on() -> void:
+	if _off_since_msec == 0:
+		return
+	var off_s := (Time.get_ticks_msec() - _off_since_msec) / 1000.0
+	_off_since_msec = 0
+	_maybe_new_driver(off_s)
+
+
+func _maybe_new_driver(off_s: float) -> void:
+	_seen_msec = 0  # the frame gap that follows a pause is the same absence, not a second one
+	if config.new_driver_off_s > 0.0 and off_s >= config.new_driver_off_s:
+		print("xr: headset off %.0f s: new driver" % off_s)
+		new_driver.emit(off_s)
+
+
 func _physics_process(_delta: float) -> void:
 	if active and _car != null and _car.input.just_pressed("recenter_view"):
 		recenter()
@@ -183,6 +232,11 @@ func _physics_process(_delta: float) -> void:
 func _process(delta: float) -> void:
 	if not active:
 		return
+	if in_headset:
+		var seen := Time.get_ticks_msec()
+		if _seen_msec > 0 and _off_since_msec == 0 and seen - _seen_msec >= config.new_driver_off_s * 1000.0:
+			_maybe_new_driver((seen - _seen_msec) / 1000.0)
+		_seen_msec = seen
 	if dash != null and _dash_mat_top != null:
 		var want := _dash_mat_top if get_tree().paused else _dash_mat
 		if dash.material_override != want:

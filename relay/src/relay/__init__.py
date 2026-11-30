@@ -1,1 +1,1 @@
-"""Bend Drive input relay: SDL joystick state → UDP."""
+"""Daily Driver input relay: SDL joystick state → UDP."""

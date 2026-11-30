@@ -16,6 +16,7 @@ var _toast: Label
 var _score: Label
 var _lesson: Label
 var _report: Label
+var _report_panel: PanelContainer
 var _cross: Label
 var _toast_timer := 0.0
 @export var toast_seconds: float = 4.0
@@ -110,6 +111,7 @@ func _ready() -> void:
 	_toast.add_theme_color_override("font_color", Color(1.0, 0.45, 0.3))
 	_toast.add_theme_color_override("font_outline_color", Color.BLACK)
 	_toast.add_theme_constant_override("outline_size", 8)
+	_toast.z_index = 2  # over the report panel
 	add_child(_toast)
 	_score = Label.new()
 	_score.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -121,18 +123,36 @@ func _ready() -> void:
 	_score.add_theme_color_override("font_outline_color", Color.BLACK)
 	_score.add_theme_constant_override("outline_size", 5)
 	add_child(_score)
+	# Lesson reports and the start card: a dark panel below the toast row, drawn over the
+	# minimap (bottom left) so no line runs under it.
+	_report_panel = PanelContainer.new()
+	_report_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_report_panel.anchor_left = 0.18
+	_report_panel.anchor_right = 0.82
+	_report_panel.anchor_top = 0.4
+	_report_panel.anchor_bottom = 0.98
+	_report_panel.offset_left = 0
+	_report_panel.offset_right = 0
+	_report_panel.offset_top = 0
+	_report_panel.offset_bottom = 0
+	_report_panel.z_index = 1
+	_report_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN  # a long report grows upward, not off the bottom
+	var card := StyleBoxFlat.new()
+	card.bg_color = Color(0.0, 0.0, 0.0, 0.8)
+	card.set_corner_radius_all(12)
+	card.set_content_margin_all(16)
+	_report_panel.add_theme_stylebox_override("panel", card)
+	_report_panel.visible = false
+	add_child(_report_panel)
 	_report = Label.new()
-	_report.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_report.offset_left = 40
-	_report.offset_right = -40
 	_report.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_report.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_report.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_report.add_theme_font_size_override("font_size", 26)
+	_report.add_theme_font_size_override("font_size", 22)
 	_report.add_theme_color_override("font_color", Color(0.85, 1.0, 0.85))
 	_report.add_theme_color_override("font_outline_color", Color.BLACK)
 	_report.add_theme_constant_override("outline_size", 8)
-	add_child(_report)
+	_report_panel.add_child(_report)
 	_notice = Label.new()
 	_notice.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_notice.offset_left = 40
@@ -195,6 +215,7 @@ func _process_body(_delta: float) -> void:
 	_cross.visible = cross_text != ""
 	_lesson.text = lesson_text
 	_report.text = lesson_report
+	_report_panel.visible = lesson_report != ""
 	if _debug.get_theme_font_size("font_size") != small_font_size:
 		_debug.add_theme_font_size_override("font_size", small_font_size)
 	_debug.text = "%s   gear %s   %4.0f rpm%s   traffic: %s\nsteer %+.2f  throttle %.2f  brake %.2f  clutch %.2f   input: %s" % [

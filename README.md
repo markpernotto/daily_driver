@@ -1,17 +1,26 @@
-# Bend Drive
+# Daily Driver
 
-A driving simulator built on the real streets of Bend, Oregon. Roads, hills, buildings and
-trees come from public map data, so Wall Street, the Colorado Avenue roundabouts and the
-climb up Awbrey Butte are where they really are. You drive from the driver's seat with a
-real steering wheel, pedals and shifter. The goal is a practice tool for new drivers and
-driver education: the sim knows the speed limits, stop signs, one-way streets and
-roundabout rules and will coach you on them.
+A driving simulator for ordinary, everyday driving in a town you already know. The roads,
+hills, buildings and trees come from public map data, so the streets are where they really
+are and you can practise the drives you actually make. You drive from the driver's seat with
+a real steering wheel, pedals and shifter, on a Mac screen or in a Meta Quest 3. The goal is
+a practice tool for new drivers and driver education: the sim knows the speed limits, stop
+signs, one-way streets and roundabout rules and will coach you on them.
 
-Any city with a map can be added. Shreveport, Louisiana, Manhattan and Milton Keynes,
-England are the others. Milton Keynes drives on the left: the other cars keep left, its
-roundabouts run clockwise, and the sim tells you off for drifting onto the right-hand half.
+It started with Bend, Oregon and its roundabouts: Wall Street, the Colorado Avenue
+roundabouts and the climb up Awbrey Butte are where they really are. Any city with a map can
+be added. Shreveport, Louisiana, Manhattan and Milton Keynes, England are the others. Milton
+Keynes drives on the left: the other cars keep left, its roundabouts run clockwise, and the
+sim tells you off for drifting onto the right-hand half.
 
 A Facet Build, LLC project.
+
+**Please read:** Daily Driver is a practice tool, not a substitute for a licensed driving
+instructor, a driver education course or real time behind the wheel. Speed limits, signs and
+traffic rules come from OpenStreetMap volunteers and can be missing, wrong or out of date;
+the road always wins over the sim. It is not affiliated with or endorsed by the City of
+Bend, any state DMV or any road authority. The game collects nothing and never goes online
+(apart from the wheel relay on your own network); drive records stay on your device.
 
 ## Drive it (Mac)
 
@@ -84,6 +93,27 @@ corner map sit on a panel in the dash. The wheel's recenter button puts your hea
 view also recenters by itself a moment after the app starts. The shifter is optional:
 without it the car is an automatic in Drive. On the Mac, the game is unchanged, and the
 wheel in the cockpit is drawn there only (in the headset the real one is in your hands).
+
+## Letting other people drive
+
+Headset plugged into the Mac with its cable, wheel plugged in, then:
+
+```
+cd ~/Code/daily_driver
+game/tools/quest.sh demo
+```
+
+That starts the wheel relay, starts the game in the headset, and shows the driver's view in
+a window on the Mac (Cmd+F for full screen) so everyone can watch. Close the window to stop.
+
+Each driver starts in free drive with traffic and the traffic laws on. When the headset is
+off for 20 seconds or more (the hand-over to the next person), the next person gets a fresh
+start: the infraction count is cleared, traffic is back to normal and the car is back on the
+town's usual street. "New driver" in the pause menu does the same on the spot. Every
+driver's drive is kept as its own record (`quest.sh report` shows the latest).
+
+To film a drive instead: `game/tools/quest.sh record` saves the view and sound to
+`game/export/videos/`.
 
 ## Lessons
 
@@ -170,4 +200,6 @@ are derived from OpenStreetMap and fall under its licence below.
 
 Map data © OpenStreetMap contributors, licensed under the
 [Open Database License](https://www.openstreetmap.org/copyright). Elevation data from the
-USGS 3D Elevation Program (public domain). No Google Maps data is used.
+USGS 3D Elevation Program (public domain). Milton Keynes elevation: Environment Agency
+LIDAR Composite DTM, Open Government Licence v3.0. No Google Maps data is used. The game
+shows the map credit on the minimap, the start card and the main menu.

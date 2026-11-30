@@ -16,7 +16,7 @@ func _ready() -> void:
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(box)
 	var title := Label.new()
-	title.text = "BEND DRIVE\n\n  B  Drive the selected city\n  S  Pick a starting point on the map, then drive\n  D  Drive (flat test plane)\n  1-5  Choose vehicle   (V next)\n  M  Next city\n  L  Lessons: coached drives and scored runs in this city\n  C  Calibrate wheel, pedals, shifter\n  I  Input debug\n  Esc  Quit\n"
+	title.text = "DAILY DRIVER\n\n  B  Drive the selected city\n  S  Pick a starting point on the map, then drive\n  D  Drive (flat test plane)\n  1-5  Choose vehicle   (V next)\n  M  Next city\n  L  Lessons: coached drives and scored runs in this city\n  C  Calibrate wheel, pedals, shifter\n  I  Input debug\n  Esc  Quit\n"
 	box.add_child(title)
 	_status = Label.new()
 	box.add_child(_status)
@@ -43,6 +43,7 @@ func _process(_delta: float) -> void:
 		ProjectSettings.globalize_path(InputProfile.PATH), p.axes.size(), p.buttons.size(),
 		"complete" if p.is_complete() else "incomplete, calibrate first",
 		"wheel: connected" if _input.wheel_connected else "wheel: not found, keyboard fallback active"]
+	_status.text += "\n\nMap data " + Session.city_attribution(Session.city)
 
 
 func _unhandled_input(event: InputEvent) -> void:

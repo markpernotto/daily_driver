@@ -1,4 +1,4 @@
-# Bend Drive Sim: Build Spec
+# Daily Driver: Build Spec
 
 Oct 30, 2026 · Facet Build, LLC. Amended Oct 31, 2026: rules enforcement moved from non-goal to goal
 (see "Rules enforcement and driver education").
@@ -202,7 +202,7 @@ Mirrors out of scope. HUD is on the dash mesh, not screen-space.
 ## Project structure
 
 ```
-bend-drive/
+daily_driver/
 ├── CLAUDE.md, README.md, CHANGELOG.md
 ├── docs/               spec, relay protocol, setup notes
 ├── pipeline/           uv project; src/pipeline/{fetch_osm,fetch_dem,terrain,roads,buildings,export}.py

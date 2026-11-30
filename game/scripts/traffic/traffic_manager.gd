@@ -124,6 +124,17 @@ func set_solid(on: bool) -> void:
 		(player as PhysicsBody3D).set_collision_mask_value(2, on)
 
 
+## Back to traffic.tres as saved (a new driver starts on the default traffic, whatever the
+## last one switched to: the loaded config is shared and outlives the scene).
+func reset_to_defaults() -> void:
+	var saved := ResourceLoader.load(config.resource_path, "", ResourceLoader.CACHE_MODE_IGNORE) as TrafficConfig
+	if saved == null:
+		return
+	set_density(saved.density_index)
+	set_skill(saved.skill_index)
+	set_solid(saved.solid)
+
+
 func cycle_density() -> String:
 	set_density(config.density_index + 1)
 	return preset_name

@@ -260,7 +260,7 @@ controls:
 
 sources:
   # Overpass and USGS reject anonymous or library-default user agents.
-  user_agent: "bend-drive-pipeline/0.1 (https://github.com/markpernotto; Facet Build, LLC)"
+  user_agent: "daily-driver-pipeline/0.1 (https://github.com/markpernotto; Facet Build, LLC)"
   overpass_url: https://overpass-api.de/api/interpreter
   # Tried in order when the one above returns a server error (502/504 are common).
   overpass_fallback_urls:

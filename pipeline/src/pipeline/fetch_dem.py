@@ -37,7 +37,7 @@ def list_products(cfg: Config, dataset: str | dict) -> list[dict]:
         offset += 100
 
 
-def download(url: str, dest: Path, user_agent: str = "bend-drive-pipeline/0.1") -> Path:
+def download(url: str, dest: Path, user_agent: str = "daily-driver-pipeline/0.1") -> Path:
     if dest.exists():
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
