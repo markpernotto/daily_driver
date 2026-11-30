@@ -794,7 +794,8 @@ func _think(car: TrafficCar, delta: float) -> void:
 		if signals != null and e_in >= 0:
 			var phase := signals.phase_for(nid, e_in, dir_in)
 			if phase >= 0:
-				var line := dist_node - config.stop_line_m
+				# The car's position is its middle: the front bumper stops at the line.
+				var line := dist_node - _signal_stop_back(nid, e_in) - config.car_length_m * 0.5
 				# Past the line by more than 1 m the car is in the box and goes, unless it
 				# crept over slowly: then it holds until green.
 				if line > -1.0 or (line > -config.stop_line_m and car.speed < 1.5):
@@ -986,6 +987,16 @@ func _release_claim(car: TrafficCar) -> void:
 ## Speed allowed now so that `v_req` can be reached after `dist` metres at decel `b`.
 static func _v_allowed(v_req: float, dist: float, b: float) -> float:
 	return sqrt(v_req * v_req + 2.0 * b * maxf(dist, 0.0))
+
+
+## Distance from a signalled node back to its stop line: the widest other road's half
+## width plus stop_line_back_m (as painted), at least stop_line_m.
+func _signal_stop_back(nid: int, e_in: int) -> float:
+	var half := 0.0
+	for ei: int in _ways_at_node.get(nid, []):
+		if ei != e_in:
+			half = maxf(half, float((_edges[ei] as Dictionary).get("width_m", 0.0)) * 0.5)
+	return maxf(config.stop_line_m, half + config.stop_line_back_m if half > 0.0 else 0.0)
 
 
 ## Speed that still stops before a line `line` m ahead with the margin, braking comfortably.

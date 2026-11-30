@@ -221,11 +221,11 @@ record() {
   fi
   mkdir -p "$GAME/export/videos"
   local file="$GAME/export/videos/$(date +%Y%m%d_%H%M%S).mp4"
-  echo "Recording the headset's left eye and its sound to"
+  echo "Recording the headset's left eye (picture only: the Quest does not share its sound over USB) to"
   echo "  $file"
   echo "Close the window or press Ctrl-C here to stop; the file is finished when this returns."
   ADB="$ADB" scrcpy --crop=1832:1920:0:0 --max-size 1920 --window-title "Quest (recording)" \
-    --no-control --record "$file"
+    --no-control --no-audio --record "$file"
   echo "saved $file"
 }
 

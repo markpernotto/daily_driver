@@ -134,7 +134,7 @@ start: the infraction count is cleared, traffic is back to normal and the car is
 town's usual street. "New driver" in the pause menu does the same on the spot. Every
 driver's drive is kept as its own record (`quest.sh report` shows the latest).
 
-To film a drive instead: `game/tools/quest.sh record` saves the view and sound to
+To film a drive instead: `game/tools/quest.sh record` saves the view (picture only; the Quest keeps its sound to itself, so use the headset's own recorder for sound) to
 `game/export/videos/`.
 
 ## Lessons

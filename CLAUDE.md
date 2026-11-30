@@ -219,8 +219,8 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   that killed it mid-run left the headset waiting on the dead copy ("Interstitial
   session (APP_RESUME) took more than 15 s" in logcat, no process ever started) until
   `am force-stop` and `am start`. Screenshot before answering any headset dialog over
-  adb (one was the shutdown confirmation). `quest.sh mirror` (scrcpy), `quest.sh record` (same, saved
-  with sound to `game/export/videos/`) and `quest.sh
+  adb (one was the shutdown confirmation). `quest.sh mirror` (scrcpy), `quest.sh record` (same, saved, picture only: scrcpy audio capture fails on the Quest 3, "Cannot create AudioRecord" and "Could not capture audio playback", 2026-11-30;
+  the headset's own recorder keeps sound) to `game/export/videos/`, and `quest.sh
   shot` show the view on the Mac. Debug builds take F1..F12 over adb (`input keyevent KEYCODE_F5`): F3 glides the car
   (frozen) along its street at 100 mph, F2 the same with traffic off (streaming bench in
   the headset), F5 next city, F6..F12 hide or show buildings, signals, signs, trees, dash,
