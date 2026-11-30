@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-30: 0.1.0, first downloadable builds
+
+- `game/tools/release.sh <version> <city> ...` builds the release files into
+  `game/export/release/<version>/`: a universal Mac app (ad-hoc signed, not notarized) with
+  the named cities, one release-signed Quest apk per city, CREDITS.txt, SHA256SUMS.txt.
+  0.1.0: Bend and Manhattan (Mac 1.0 GB zipped, Quest 797 MB and 374 MB).
+- The macOS preset now exports `*.json` (it had no tiles.json, so no cities).
+- README "Download and drive".
+
 ## 2026-11-23: renamed Daily Driver
 
 - The project is Daily Driver (was Bend Drive): ordinary driving in a town you know, Bend

@@ -295,6 +295,13 @@ for new drivers learning Bend's roundabouts, and possibly driver education. Full
   `tests/nav_test.gd -- --city <id> --to <street>` (need that city's tiles). Run with
   `Godot --headless --path game -s tests/<name>.gd`. The sandbox has no `timeout`; run Godot
   in the background with a sleep-then-kill if a test might hang.
+- Releases: `game/tools/release.sh <version> <city> ...` (version into export_presets.cfg;
+  per-export exclude filters, put back after). Quest release key and its password file
+  live in `~/Library/Application Support/Godot/keystores/dailydriver-release.*`, never in
+  the repo; passed to Godot by env (`GODOT_ANDROID_KEYSTORE_RELEASE_*`). Lose it and
+  updates cannot install over earlier releases. Release apks cannot install over a
+  `quest.sh` debug install (different key): uninstall first. Mac app is ad-hoc signed;
+  notarizing needs an Apple Developer account.
 - Android toolchain: SDK at /opt/homebrew/share/android-commandlinetools, JDK at
   /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home (set in editor settings),
   Gradle template in game/android/build (keep game/android/.gdignore), vendors plugin 5.1.0

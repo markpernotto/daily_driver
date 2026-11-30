@@ -22,6 +22,28 @@ the road always wins over the sim. It is not affiliated with or endorsed by the 
 Bend, any state DMV or any road authority. The game collects nothing and never goes online
 (apart from the wheel relay on your own network); drive records stay on your device.
 
+## Download and drive
+
+Ready-made builds are on the [Releases page](https://github.com/markpernotto/daily_driver/releases).
+Each release lists which cities it has (the first: Bend, Oregon and Manhattan).
+
+**Mac** (Apple silicon or Intel, macOS 11 or later): download `DailyDriver-<version>-mac.zip`,
+open it, and drag Daily Driver into Applications. The app is not from the App Store, so
+the first time macOS refuses to open it: open System Settings, Privacy & Security, scroll
+down and press "Open Anyway". The keyboard drives (arrow keys: up for gas, down to brake); a Thrustmaster
+T248 works as it comes, and any other wheel works after C (calibrate) in the menu.
+
+**Meta Quest 3**: download the `quest-<city>.apk` for the city you want (a headset build
+holds one city). Turn on Developer Mode for the headset in the Meta Horizon phone app,
+then install the file with [SideQuest](https://sidequestvr.com) or `adb install`. Daily
+Driver then shows under Unknown Sources in the headset's library. It needs a wheel: plug
+the wheel into a Mac on the same Wi-Fi and run the relay from this repository
+(`cd relay && uv run relay`, see Developer setup). A Thrustmaster T248 and TH8A shifter
+work as they come; other wheels are not supported in the headset yet.
+
+Building everything yourself instead is below; making the release files is
+`game/tools/release.sh <version> <city> ...`.
+
 ## Drive it (Mac)
 
 You need the wheel plugged in and this repository on your Mac. One command starts the
